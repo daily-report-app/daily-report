@@ -800,11 +800,11 @@ function migrateDays(){
 
 /* ===== photos: resized here, then uploaded; each photo is tracked on its own ===== */
 var photoBusy=false;
-function pMark(id){
+function pMark(id,path){
   return pOpen().then(function(db){ return new Promise(function(res){
     var tx=db.transaction("p","readwrite"),os=tx.objectStore("p");
     var q=os.get(id);
-    q.onsuccess=function(){ var v=q.result; if(v){ v.up=1; os.put(v); } };
+    q.onsuccess=function(){ var v=q.result; if(v){ v.up=1; if(path) v.path=String(path); os.put(v); } };
     tx.oncomplete=function(){res(true)}; tx.onerror=function(){res(false)};
   })}).catch(function(){ return false; });
 }
@@ -826,7 +826,7 @@ function uploadPhoto(ph){
     }).then(function(t){
       var a=null; try{ a=JSON.parse(t); }catch(e){}
       if(!a||!a.length) throw new Error("refused");
-      return pMark(ph.id);
+      return pMark(ph.id,path);
     });
   });
 }
@@ -908,9 +908,36 @@ function cloudPhotos(date){
       return (rows||[]).filter(function(x){
         return !!x.path && String(x.date)===want && String(x.path).indexOf(want+"/")===0;
       }).map(function(x){
-        return {ts:Number(x.ts)||0,name:String(x.name||""),url:SB.url+"/storage/v1/object/public/photos/"+x.path,cloud:true};
+        return {ts:Number(x.ts)||0,name:String(x.name||""),path:String(x.path),
+                url:SB.url+"/storage/v1/object/public/photos/"+x.path,cloud:true};
       });
     });
+}
+/* one photo shows once. Two server rows for the same upload collapse (same path, or same ts+file name),
+   and a local copy that already reached the server is that same photo, not a second one. */
+function dedupeCloud(list){
+  var seen={},out=[];
+  (list||[]).forEach(function(x){
+    if(!x) return;
+    var k=x.path?("p:"+x.path):("t:"+Number(x.ts)+"|"+(x.name||""));
+    if(seen[k]) return;
+    seen[k]=1; out.push(x);
+  });
+  return out;
+}
+function mergePhotos(local,cloud){
+  var far=dedupeCloud(cloud), byPath={}, byKey={};
+  far.forEach(function(c){
+    if(c.path) byPath[String(c.path)]=1;
+    byKey[Number(c.ts)+"|"+(c.name||"")]=1;
+  });
+  var near=(local||[]).filter(function(l){
+    if(!l || !l.up) return true;                     /* not uploaded yet: it lives only here */
+    if(l.path && byPath[String(l.path)]) return false;   /* this exact upload is on the server */
+    if(l.ts && byKey[Number(l.ts)+"|"+(l.name||"")]) return false;
+    return true;
+  });
+  return {local:near,cloud:far};
 }
 function syncState(){ try{ return JSON.parse(localStorage.getItem("dr-sync")||"{}")||{}; }catch(e){ return {}; } }
 function markSynced(date,state){ var s=syncState(); s[date]={state:state,at:Date.now()}; try{ localStorage.setItem("dr-sync",JSON.stringify(s)); }catch(e){} }
@@ -954,7 +981,7 @@ function renderPhotos(){
   var date=st.date;
   Promise.all([pList(date).catch(function(){return [];}),cloudPhotos(date).catch(function(){return [];})]).then(function(res){
     if(date!==st.date) return;
-    var items=res[0]||[], far=res[1]||[];
+    var m=mergePhotos(res[0]||[],res[1]||[]), items=m.local, far=m.cloud;
     PURLS.forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}}); PURLS=[];
     box.innerHTML="";
     items.forEach(function(it){
@@ -1037,8 +1064,9 @@ function renderAttach(){
   var date=st.date, seq=++ATTSEQ;
   Promise.all([pList(date).catch(function(){return [];}), cloudPhotos(date).catch(function(){return [];})]).then(function(res){
     if(seq!==ATTSEQ || date!==st.date) return;
-    var items=(res[0]||[]).filter(function(x){ return String(x.date)===date; });
-    var far=(res[1]||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; });
+    var mm=mergePhotos((res[0]||[]).filter(function(x){ return String(x.date)===date; }),
+                       (res[1]||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; }));
+    var items=mm.local, far=mm.cloud;
     AURLS.forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}}); AURLS=[];
     host.innerHTML="";
     var n=items.length+far.length;
@@ -1371,8 +1399,9 @@ function fillDayPhotos(date){
   Promise.all([pList(date).catch(function(){return [];}),
               cloudPhotos(date).then(function(l){ return {ok:true,list:l||[]}; },function(){ return {ok:false,list:[]}; })]).then(function(res){
     if(seq!==DVSEQ || DVOPEN!==date) return;
-    var items=(res[0]||[]).filter(function(x){ return String(x.date)===date; });
-    var far=(res[1].list||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; });
+    var mm=mergePhotos((res[0]||[]).filter(function(x){ return String(x.date)===date; }),
+                       (res[1].list||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; }));
+    var items=mm.local, far=mm.cloud;
     var lb=document.querySelector(".dvpht");
     if(lb) lb.textContent="المرفقات"+((items.length+far.length)?(" ("+(items.length+far.length)+")"):"");
     if(!items.length && !far.length){
@@ -2044,7 +2073,7 @@ function dlBlob(blob,name){
 function dayPhotos(rec){
   var getP=(typeof cloudPhotos==="function")?cloudPhotos(rec.date):Promise.resolve([]);
   return getP.then(function(list){
-    var urls=(list||[]).slice(0,12).map(function(p){ return p.url; });
+    var urls=dedupeCloud(list).slice(0,12).map(function(p){ return p.url; });
     return Promise.all(urls.map(function(u){
       return new Promise(function(res){
         var im=new Image(); im.crossOrigin="anonymous";
@@ -2153,7 +2182,7 @@ function showDayPhotos(rec){
     if(seq!==ROSEQ) return;
     var list=res.list;
     var g=document.getElementById("roPG"); if(!g) return;
-    list=(list||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+want+"/")>=0; });
+    list=dedupeCloud((list||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+want+"/")>=0; }));
     if(!list.length){
       g.innerHTML=""; var n=document.getElementById("roPNote"); if(n){
         n.hidden=false;
