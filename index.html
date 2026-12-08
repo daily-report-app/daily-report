@@ -200,7 +200,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 
     <!-- ============ ENTRY ============ -->
     <section class="view" id="viewEntry">
-      <div class="editflag" id="editBanner" hidden><span>✎</span><div><b>أنت تعدّل يوم محفوظ.</b> التاريخ ثابت، والحفظ بيستبدل بيانات اليوم نفسه مش بيعمل يوم جديد.</div></div>
+      <div class="editflag" id="editBanner" hidden><span>✎</span><div style="flex:1"><b>أنت تعدّل يوم محفوظ.</b> الحفظ بيستبدل بيانات اليوم ده نفسه مش بيعمل يوم جديد.<br><button class="btn ghost" id="btnNewDay" type="button" style="margin-top:8px;padding:6px 12px;font-size:13px">تسجيل يوم تاني</button></div></div>
       <div class="card">
         <h2>التاريخ</h2>
         <div class="daterow">
@@ -476,7 +476,6 @@ function setDate(iso,keepValues){
   var cb2=carryBefore(iso);
   if(!rec) $("prevHint").textContent=cb2.from?("تلقائي من رصيد مرحل يوم "+dmy(cb2.from)):"أول يوم مسجّل — اكتب الرصيد اللي في الدرج";
   $("editBanner").hidden=!st.editing;
-  ["f_date","dateBtn","dayPrev","dayNext"].forEach(function(id){ if($(id)) $(id).disabled=st.editing; });
   renderPhotos();
   update();
 }
@@ -925,6 +924,7 @@ $("f_date").addEventListener("change",function(){ setDate($("f_date").value||tod
 $("dateBtn").onclick=function(){ var i=$("f_date"); try{ if(i.showPicker){ i.showPicker(); return; } }catch(e){} i.focus(); i.click(); };
 $("dayPrev").onclick=function(){ setDate(shiftISO(st.date,-1)); };
 $("dayNext").onclick=function(){ setDate(shiftISO(st.date,1)); };
+$("btnNewDay").onclick=function(){ setDate(todayISO()); toast("جاهز لتسجيل يوم"); };
 $("tabEntry").onclick=function(){ tab("entry"); };
 $("tabHistory").onclick=function(){ tab("history"); };
 $("tabAttach").onclick=function(){ tab("attach"); };
