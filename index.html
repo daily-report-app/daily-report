@@ -160,10 +160,10 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .lgbox h2{margin:8px 0 4px;font-size:20px}
 .lgbox .tin{margin:8px 0}
 .lgbox .btn{width:100%}
-.lnkrow{display:flex;gap:8px;align-items:center;margin:6px 0}
-.lnkrow>b{flex:0 0 58px;font-size:13px;color:#33414D}
-.lnkrow>.tin{flex:1;font-size:12px;padding:8px 10px}
-.lnkrow>.btn{flex:0 0 auto;padding:8px 12px;font-size:13px}
+.lnkrow{display:flex;justify-content:space-between;align-items:center;margin:12px 0 0}
+.lnkrow>b{font-size:13px;color:#33414D}
+.lnkrow>.btn{padding:6px 16px;font-size:13px}
+.lnkin{width:100%;font-size:12px;padding:9px 10px;margin:5px 0 0;direction:ltr;text-align:left}
 </style>
 <style>
 .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
@@ -517,9 +517,12 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <input class="tin" id="keyIn" dir="ltr" autocomplete="off" placeholder="الصق المفتاح هنا">
       <div class="acts"><button class="btn ghost" id="btnKeySave" type="button">حفظ المفتاح</button></div>
       <label class="flab">اللينكات</label>
-      <div class="lnkrow"><b>الرئيسي</b><input class="tin" id="lnkMain" readonly dir="ltr"><button class="btn ghost" id="cpMain" type="button">نسخ</button></div>
-      <div class="lnkrow"><b>الإدارة</b><input class="tin" id="lnkAdmin" readonly dir="ltr"><button class="btn ghost" id="cpAdmin" type="button">نسخ</button></div>
-      <div class="lnkrow"><b>اليومية</b><input class="tin" id="lnkDay" readonly dir="ltr"><button class="btn ghost" id="cpDay" type="button">نسخ</button></div>
+      <div class="lnkrow"><b>الرئيسي</b><button class="btn ghost" id="cpMain" type="button">نسخ</button></div>
+      <input class="tin lnkin" id="lnkMain" readonly dir="ltr">
+      <div class="lnkrow"><b>الإدارة</b><button class="btn ghost" id="cpAdmin" type="button">نسخ</button></div>
+      <input class="tin lnkin" id="lnkAdmin" readonly dir="ltr">
+      <div class="lnkrow"><b>اليومية</b><button class="btn ghost" id="cpDay" type="button">نسخ</button></div>
+      <input class="tin lnkin" id="lnkDay" readonly dir="ltr">
       <p class="tip" id="entMsg">اليومية للمسؤول: تسجيل يوم النهارده بس. السيرفر بيرفض أي كتابة على يوم تاني من اللينك ده.</p>
     </div>
     <p class="tip" id="keyMsg"></p>
