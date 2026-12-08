@@ -1109,6 +1109,29 @@ function writeForm(v){
   NUMF.forEach(function(k){ if(k==="cash") return; var el=$("f_"+k); if(el) el.value=(v&&v[k]!=null)?String(v[k]):""; });
   $("f_notes").value=(v&&v.notes)?v.notes:"";
 }
+/* one place that decides what رصيد سابق shows: the device's chain, the server, or a loading line.
+   never leaves a locked 0 standing in for an answer that has not arrived */
+function resolvePrev(iso){
+  var cb=carryBefore(iso);
+  var ph=$("prevHint"), fp=$("f_prev");
+  if(cb.from && !num(cb.value)){
+    if(ph) ph.textContent="بيتحسب من رصيد مرحل يوم "+dmy(cb.from)+"…";
+    if(fp) fp.value="";
+    var want=iso;
+    remoteCarry(iso).then(function(rc){
+      if(st.date!==want) return;
+      var f=$("f_prev");
+      if(f) f.value=String(num(rc.value));
+      var h=$("prevHint");
+      if(h) h.textContent=rc.from?("محسوب تلقائي من رصيد مرحل يوم "+dmy(rc.from)+" — مقفول"):"أول يوم مسجّل — الرصيد 0 ومقفول";
+      try{ recomputeChain(); }catch(e){}
+      try{ update(); }catch(e){}
+    });
+    return;
+  }
+  if(ph) ph.textContent=cb.from?("محسوب تلقائي من رصيد مرحل يوم "+dmy(cb.from)+" — مقفول"):"أول يوم مسجّل — الرصيد 0 ومقفول";
+  if(fp) fp.value=String(num(cb.value));
+}
 function setDate(iso,keepValues){
   st.date=iso; $("f_date").value=iso; $("dateText").textContent=dmy(iso); $("weekday").textContent=wd(iso);
   var rec=recFor(iso);
@@ -1128,27 +1151,7 @@ function setDate(iso,keepValues){
     }
     $("btnSaveLabel").textContent="حفظ وإصدار التقرير";
   }
-  var cb2=carryBefore(iso);
-  var ph=$("prevHint");
-  var fpv2=$("f_prev");
-  if(cb2.from && !num(cb2.value)){
-    /* the day before is on this device but without its numbers yet: ask the server, do not show a locked 0 */
-    if(ph) ph.textContent="بيتحسب من رصيد مرحل يوم "+dmy(cb2.from)+"…";
-    if(fpv2) fpv2.value="";
-    var wantISO=iso;
-    remoteCarry(iso).then(function(rc){
-      if(st.date!==wantISO) return;
-      var f=$("f_prev");
-      if(f) f.value=String(num(rc.value));
-      var h=$("prevHint");
-      if(h) h.textContent=rc.from?("محسوب تلقائي من رصيد مرحل يوم "+dmy(rc.from)+" — مقفول"):"أول يوم مسجّل — الرصيد 0 ومقفول";
-      try{ recomputeChain(); }catch(e){}
-      try{ update(); }catch(e){}
-    });
-  } else if(ph){
-    ph.textContent=cb2.from?("محسوب تلقائي من رصيد مرحل يوم "+dmy(cb2.from)+" — مقفول"):"أول يوم مسجّل — الرصيد 0 ومقفول";
-    if(fpv2 && !st.editing && !num(cb2.value)) fpv2.value="0";
-  }
+  resolvePrev(iso);
   $("editBanner").hidden=!st.editing;
   $("lockModal").hidden=true; pending=null;
   if(rec && needsAuth(rec)){
@@ -2739,7 +2742,7 @@ function boot(){
   loadDB();
   try{ recomputeChain(); }catch(e){}
   var d=mem.draft;
-  if(d && d.date){ setDate(d.date); if(!recFor(d.date) && d.v) writeForm(d.v); update(); }
+  if(d && d.date){ setDate(d.date); if(!recFor(d.date) && d.v) writeForm(d.v); try{ resolvePrev(d.date); }catch(e){} update(); }
   else setDate(todayISO());
   if(curTab==="entry"){ $("actionbar").style.display=""; }
   renderPhotos();
@@ -2759,6 +2762,7 @@ function boot(){
             /* refresh the day on screen so رصيد سابق comes from the day that just arrived */
             var typed=($("f_sanad")||{}).value||"";
             if(recFor(st.date) || (!st.editing && !typed)) setDate(st.date);
+            else { try{ resolvePrev(st.date); }catch(e){} }
             renderPhotos(); update();
           }catch(e){}
         }
