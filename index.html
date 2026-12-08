@@ -142,6 +142,31 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .toast.on{opacity:1}
 .storenone{background:#FDECEC;color:#8C2F28;border:1px solid #F3C9C6;border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:12px;line-height:1.6}
 </style>
+<style>
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.thumbs:empty{display:none}
+.thumb{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:1/1;background:#F3EEF0;border:1px solid #EADDE2}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:4px;left:4px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(23,34,43,.72);color:#fff;font-size:14px;line-height:26px;padding:0;cursor:pointer}
+.editflag{display:flex;gap:10px;align-items:flex-start;background:#FFF4E5;border:1px solid #F2C48B;color:#7A4A0B;border-radius:14px;padding:11px 13px;margin:0 0 12px;font-size:14px;line-height:1.6}
+.editflag span{font-size:17px}
+.rov{min-height:100vh;background:#F4F5F7;padding:14px 14px 40px}
+.rov .band{background:#8C1D40;color:#fff;border-radius:16px;padding:16px;text-align:center;margin-bottom:12px}
+.rov .band h1{margin:0;font-size:18px;font-weight:700}
+.rov .band p{margin:6px 0 0;font-size:13px;opacity:.92}
+.rov .card2{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(23,34,43,.06)}
+.rov .rhead{display:flex;justify-content:space-between;font-weight:700;color:#8C1D40;font-size:15px;margin-bottom:8px}
+.rov table{width:100%;border-collapse:collapse;font-size:14px}
+.rov td{padding:9px 6px;border-bottom:1px solid #F0E6EA}
+.rov td:first-child{color:#5A6B78}
+.rov td:last-child{text-align:left;font-weight:700;font-variant-numeric:tabular-nums}
+.rov tr.strong td{background:#FBEDF2;color:#8C1D40}
+.rov .foot{text-align:center;color:#8C1D40;font-weight:700;font-size:14px;margin-top:10px}
+.rov .ro{display:inline-block;background:#FBEDF2;color:#8C1D40;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;margin-bottom:10px}
+.rov .bad{background:#fff;border:1px solid #EADDE2;border-radius:16px;padding:24px;text-align:center}
+.rov .bad b{display:block;font-size:17px;color:#8C1D40;margin-bottom:8px}
+.rov .bad p{color:#5A6B78;font-size:14px;margin:0;line-height:1.7}
+</style>
 </head>
 <body>
 <div class="app">
@@ -156,7 +181,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
     <div class="seg" role="tablist">
       <button id="tabEntry" role="tab" aria-selected="true">تقرير اليوم</button>
       <button id="tabHistory" role="tab" aria-selected="false">السجل</button>
-      <button id="tabDash" role="tab" aria-selected="false">الإدارة</button>
+      <button id="tabAttach" role="tab" aria-selected="false">مرفقات</button>
     </div>
   </header>
 
@@ -165,6 +190,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 
     <!-- ============ ENTRY ============ -->
     <section class="view" id="viewEntry">
+      <div class="editflag" id="editBanner" hidden><span>✎</span><div><b>أنت تعدّل يوم محفوظ.</b> التاريخ ثابت، والحفظ بيستبدل بيانات اليوم نفسه مش بيعمل يوم جديد.</div></div>
       <div class="card">
         <h2>التاريخ</h2>
         <div class="daterow">
@@ -205,6 +231,14 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
         <textarea id="f_notes" rows="2" placeholder="أي ملاحظة على اليوم (اختياري)"></textarea>
       </div>
 
+      <div class="card" id="photoCard">
+        <h2>صور تأكيد الدفع <span class="hint" id="photoCount"></span></h2>
+        <p class="hint" style="margin:0 0 10px">صوّر إشعار التحويل (انستا باي أو فودافون كاش) واحفظه مع اليوم. الصور بتتحفظ على الموبايل وبتنزل مع التقرير.</p>
+        <input type="file" id="photoInput" accept="image/*" multiple hidden>
+        <button class="btn ghost" id="btnAddPhoto" type="button">إضافة صورة</button>
+        <div class="thumbs" id="photoThumbs"></div>
+      </div>
+
       <details class="fx" id="fxBox">
         <summary>المعادلات المستخدمة <span class="ar">⌄</span></summary>
         <div class="fxline"><b>اجمالي مبيعات = مبيع كاش + مبيع فيزا + انستا باي + فودافون كاش</b><code id="fx1">—</code></div>
@@ -213,24 +247,19 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
       </details>
     </section>
 
+    <!-- ============ ATTACHMENTS ============ -->
+    <section class="view" id="viewAttach" hidden>
+      <div class="card" style="padding:12px 14px"><h2 style="margin:0">مرفقات <span class="hint" id="attachCount"></span></h2></div>
+      <div class="stack" id="attachList"></div>
+    </section>
+
     <!-- ============ HISTORY ============ -->
     <section class="view" id="viewHistory" hidden>
       <div class="card" style="padding:12px 14px"><h2 style="margin:0">الأيام المحفوظة <span class="hint" id="histCount"></span></h2></div>
       <div class="stack" id="histList"></div>
     </section>
 
-    <!-- ============ DASHBOARD ============ -->
-    <section class="view" id="viewDash" hidden>
-      <div class="demoflag"><span>⚠️</span><div><b>شاشة عرض الفكرة — بيانات تجريبية.</b> أرقام الفروع دي وهمية للعرض بس، مش تقارير حقيقية ومش متصلة بأي حساب.</div></div>
-      <div class="kpis">
-        <div class="kpi"><span>إجمالي مبيعات الفروع</span><b id="kSales">—</b><i id="kSalesSub">—</i></div>
-        <div class="kpi"><span>إجمالي المرحّل</span><b id="kCarry">—</b><i>نقدية في الدرج آخر اليوم</i></div>
-        <div class="kpi"><span>مصروفات اليوم</span><b id="kExp">—</b><i>معتمدة من مديري الفروع</i></div>
-        <div class="kpi"><span>تقارير مستلمة</span><b id="kRep">—</b><i id="kRepSub">—</i></div>
-      </div>
-      <div class="tblnote">تقرير يوم <b id="dashDay">—</b></div>
-      <div id="branchList"></div>
-    </section>
+
   </main>
 
   <div class="actionbar" id="actionbar">
@@ -248,15 +277,18 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 <div class="sheet" id="sheet" hidden>
   <div class="panel">
     <div class="ph"><h3 id="sheetTitle">تقرير اليوم</h3><button class="x" id="sheetClose">✕</button></div>
+    <div class="thumbs" id="sheetThumbs" style="margin:0 0 10px"></div>
     <img id="reportImg" alt="تقرير المبيعات وحركة الصندوق اليومي">
     <div class="acts">
       <button class="btn" id="btnShare">مشاركة الصورة على واتساب</button>
       <button class="btn ghost" id="btnDownload">حفظ الصورة في الموبايل</button>
       <button class="btn ghost dark" id="btnText">إرسال نسخة نصية على واتساب</button>
+      <button class="btn ghost" id="btnLink">رابط قراءة للإدارة (بدون تعديل)</button>
     </div>
     <p class="tip" id="shareTip"></p>
   </div>
 </div>
+<div class="rov" id="roView" hidden></div>
 <div class="toast" id="toast"></div>
 <script>
 (function(){
@@ -325,6 +357,66 @@ function toast(msg){
 /* ---------- state ---------- */
 var st={date:todayISO(),editing:false};
 
+/* ---------- صور تأكيد الدفع (IndexedDB) ---------- */
+var PDB=null,PURLS=[],lastPhotoBlobs=[];
+function pOpen(){
+  return new Promise(function(res,rej){
+    if(PDB) return res(PDB);
+    if(!window.indexedDB) return rej(new Error("noidb"));
+    var r=indexedDB.open("daily-report-photos",1);
+    r.onupgradeneeded=function(){var db=r.result;if(!db.objectStoreNames.contains("p")){var os=db.createObjectStore("p",{keyPath:"id",autoIncrement:true});os.createIndex("date","date",{unique:false});}};
+    r.onsuccess=function(){PDB=r.result;res(PDB)};
+    r.onerror=function(){rej(r.error)};
+  });
+}
+function pList(date){
+  return pOpen().then(function(db){return new Promise(function(res){
+    var out=[],tx=db.transaction("p","readonly"),ix=tx.objectStore("p").index("date");
+    ix.openCursor(IDBKeyRange.only(date)).onsuccess=function(e){var c=e.target.result;if(c){out.push(c.value);c.continue()}else{out.sort(function(a,b){return a.ts-b.ts});res(out)}};
+    tx.onerror=function(){res([])};
+  })}).catch(function(){return []});
+}
+function pAdd(date,files){
+  return pOpen().then(function(db){return new Promise(function(res,rej){
+    var tx=db.transaction("p","readwrite"),os=tx.objectStore("p"),n=files.length,done=0;
+    for(var i=0;i<files.length;i++){
+      var rq=os.add({date:date,ts:Date.now()+i,blob:files[i],name:files[i].name||""});
+      rq.onsuccess=function(){if(++done===n)res(true)};
+    }
+    tx.onerror=function(){rej(tx.error)};
+  })});
+}
+function pDel(id){
+  return pOpen().then(function(db){return new Promise(function(res){
+    var tx=db.transaction("p","readwrite");tx.objectStore("p").delete(id);
+    tx.oncomplete=function(){res(true)};tx.onerror=function(){res(false)};
+  })});
+}
+function loadImg(blob){
+  return new Promise(function(res){
+    var u=URL.createObjectURL(blob),im=new Image();
+    im.onload=function(){res({img:im,url:u})};
+    im.onerror=function(){URL.revokeObjectURL(u);res(null)};
+    im.src=u;
+  });
+}
+function renderPhotos(){
+  var box=$("photoThumbs"); if(!box) return;
+  pList(st.date).then(function(items){
+    PURLS.forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}}); PURLS=[];
+    box.innerHTML="";
+    items.forEach(function(it){
+      var d=document.createElement("div"); d.className="thumb";
+      var u=URL.createObjectURL(it.blob); PURLS.push(u);
+      var im=document.createElement("img"); im.src=u; im.alt="صورة تأكيد دفع";
+      var b=document.createElement("button"); b.type="button"; b.textContent="✕"; b.title="حذف الصورة";
+      b.onclick=function(ev){ ev.stopPropagation(); pDel(it.id).then(function(){ renderPhotos(); toast("تم حذف الصورة"); }); };
+      d.appendChild(im); d.appendChild(b); box.appendChild(d);
+    });
+    $("photoCount").textContent=items.length?("("+items.length+")"):"";
+  });
+}
+
 function readForm(){
   var v={}; NUMF.forEach(function(k){ v[k]=cleanNum($("f_"+k).value); }); v.notes=$("f_notes").value.trim();
   return v;
@@ -349,7 +441,55 @@ function setDate(iso,keepValues){
   }
   var cb2=carryBefore(iso);
   if(!rec) $("prevHint").textContent=cb2.from?("تلقائي من رصيد مرحل يوم "+dmy(cb2.from)):"أول يوم مسجّل — اكتب الرصيد اللي في الدرج";
+  $("editBanner").hidden=!st.editing;
+  ["f_date","dateBtn","dayPrev","dayNext"].forEach(function(id){ if($(id)) $(id).disabled=st.editing; });
+  renderPhotos();
   update();
+}
+
+function pAll(){
+  return pOpen().then(function(db){return new Promise(function(res){
+    var out=[],tx=db.transaction("p","readonly");
+    tx.objectStore("p").openCursor().onsuccess=function(e){var c=e.target.result;if(c){out.push(c.value);c.continue()}else res(out)};
+    tx.onerror=function(){res([])};
+  })}).catch(function(){return []});
+}
+var AURLS=[];
+function renderAttach(){
+  var host=$("attachList"); if(!host) return;
+  pAll().then(function(items){
+    AURLS.forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}}); AURLS=[];
+    host.innerHTML="";
+    if($("attachCount")) $("attachCount").textContent=items.length?("("+items.length+" صورة)"):"";
+    if(!items.length){
+      host.innerHTML='<div class="empty"><b>مفيش صور لسه</b><p>أي صورة تأكيد دفع تضيفها في تقرير اليوم بتظهر هنا متجمّعة حسب اليوم.</p></div>';
+      return;
+    }
+    var byDate={};
+    items.forEach(function(it){ (byDate[it.date]=byDate[it.date]||[]).push(it); });
+    Object.keys(byDate).sort().reverse().forEach(function(d){
+      var list=byDate[d].sort(function(a,b){return a.ts-b.ts});
+      var card=document.createElement("div"); card.className="card";
+      var h=document.createElement("h2");
+      h.innerHTML='صور تأكيد الدفع <span class="hint">'+dmy(d)+' — '+wd(d)+' ('+list.length+')</span>';
+      card.appendChild(h);
+      var grid=document.createElement("div"); grid.className="thumbs"; grid.style.marginTop="0";
+      list.forEach(function(it){
+        var th=document.createElement("div"); th.className="thumb";
+        var u=URL.createObjectURL(it.blob); AURLS.push(u);
+        var im=document.createElement("img"); im.src=u; im.alt="صورة تأكيد دفع";
+        var b=document.createElement("button"); b.type="button"; b.textContent="✕"; b.title="حذف الصورة من اليوم ده";
+        b.onclick=function(ev){ ev.stopPropagation(); pDel(it.id).then(function(){ renderAttach(); renderPhotos(); toast("تم حذف الصورة"); }); };
+        th.appendChild(im); th.appendChild(b); grid.appendChild(th);
+      });
+      card.appendChild(grid);
+      var open=document.createElement("button"); open.className="btn ghost"; open.type="button";
+      open.textContent="فتح تقرير اليوم ده"; open.style.marginTop="10px";
+      open.onclick=function(){ setDate(d); tab("entry"); };
+      card.appendChild(open);
+      host.appendChild(card);
+    });
+  });
 }
 
 /* ---------- live update ---------- */
@@ -373,12 +513,12 @@ function tab(name){
   curTab=name;
   $("viewEntry").hidden=name!=="entry";
   $("viewHistory").hidden=name!=="history";
-  $("viewDash").hidden=name!=="dash";
+  $("viewAttach").hidden=name!=="attach";
   $("tabEntry").setAttribute("aria-selected",name==="entry");
   $("tabHistory").setAttribute("aria-selected",name==="history");
-  $("tabDash").setAttribute("aria-selected",name==="dash");
+  $("tabAttach").setAttribute("aria-selected",name==="attach");
   if(name==="history") renderHistory();
-  if(name==="dash") renderDash();
+  if(name==="attach") renderAttach();
   update();
   window.scrollTo(0,0);
 }
@@ -399,8 +539,9 @@ function wrap(c,txt,maxW,size,weight){ c.font=weight+" "+size+"px "+F; var words
     if(c.measureText(t).width<=maxW||!cur){ cur=t; } else { lines.push(cur); cur=words[i]; } }
   if(cur) lines.push(cur); return lines; }
 
-function reportCanvas(rec,scale){
+function reportCanvas(rec,scale,photos){
   scale=scale||2;
+  photos=photos||[];
   var W=1080,M=40,CW=W-2*M,cols=[180,130,130,120,130,145,165];
   var c0=document.createElement("canvas").getContext("2d");
   var notes=rec.notes?String(rec.notes):"";
@@ -408,7 +549,9 @@ function reportCanvas(rec,scale){
   var nlines=notes?wrap(c0,notes,noteW,20,"400"):[];
   var row1H=Math.max(86,34+nlines.length*30);
   var headH=78, labH=72, tableH=headH+row1H+labH*5;
-  var H=M+108+66+tableH+80+M;
+  var phRows=Math.ceil(photos.length/2);
+  var phH=photos.length?(54+phRows*(300+16)):0;
+  var H=M+108+66+tableH+80+M+phH;
   var cv=document.createElement("canvas"); cv.width=W*scale; cv.height=H*scale;
   var c=cv.getContext("2d"); c.scale(scale,scale); c.direction="rtl"; c.textBaseline="middle";
   c.fillStyle="#fff"; c.fillRect(0,0,W,H);
@@ -477,6 +620,22 @@ function reportCanvas(rec,scale){
   c.fillStyle=BRAND; c.textAlign="center"; c.font="700 "+fit(c,MANAGER,CW-60,28,"700")+"px "+F;
   c.fillText(MANAGER,W/2,ry+40);
   c.restore();
+  if(photos.length){
+    var py=ry+80+18, iw=(CW-16)/2, ih=300, k;
+    c.textAlign="right"; c.fillStyle=BRAND; c.font="700 24px "+F;
+    c.fillText("صور تأكيد الدفع",M+CW,py+12);
+    py+=30;
+    for(k=0;k<photos.length;k++){
+      var im=photos[k]; if(!im) continue;
+      var col=k%2, row=Math.floor(k/2);
+      var x=M+(1-col)*(iw+16), yy=py+row*(ih+16);
+      c.save(); rr(c,x,yy,iw,ih,14); c.clip();
+      var sc2=Math.max(iw/im.width,ih/im.height);
+      c.drawImage(im,x+(iw-im.width*sc2)/2,yy+(ih-im.height*sc2)/2,im.width*sc2,im.height*sc2);
+      c.restore();
+      c.strokeStyle="#E2D5DA"; c.lineWidth=1.5; rr(c,x,yy,iw,ih,14); c.stroke();
+    }
+  }
   c.strokeStyle="#E2D5DA"; c.lineWidth=1.5; rr(c,M+0.75,M+0.75,CW-1.5,H-2*M-1.5,18); c.stroke();
   return cv;
 }
@@ -506,13 +665,27 @@ function textVersion(rec){
 /* ================= SHARE ================= */
 var lastRec=null,lastBlob=null,lastURL=null;
 function showReport(rec){
-  lastRec=rec;
-  var cv=reportCanvas(rec,2);
-  $("reportImg").src=cv.toDataURL("image/png");
-  $("sheetTitle").textContent="تقرير "+dmy(rec.date);
+  lastRec=rec; lastPhotoBlobs=[];
   $("sheet").hidden=false;
+  $("sheetTitle").textContent="تقرير "+dmy(rec.date);
   $("shareTip").textContent="";
-  cv.toBlob(function(b){ if(lastURL) URL.revokeObjectURL(lastURL); lastBlob=b; lastURL=URL.createObjectURL(b); },"image/png");
+  $("sheetThumbs").innerHTML="";
+  pList(rec.date).then(function(items){
+    lastPhotoBlobs=items.map(function(it){return it.blob});
+    return Promise.all(items.map(function(it){return loadImg(it.blob)}));
+  }).then(function(loaded){
+    var ok=loaded.filter(Boolean);
+    var cv=reportCanvas(rec,2,ok.map(function(o){return o.img}));
+    $("reportImg").src=cv.toDataURL("image/png");
+    cv.toBlob(function(b){ if(lastURL) URL.revokeObjectURL(lastURL); lastBlob=b; lastURL=URL.createObjectURL(b); },"image/png");
+    ok.slice(0,6).forEach(function(o){
+      var d=document.createElement("div"); d.className="thumb";
+      var im=document.createElement("img"); im.src=o.url; d.appendChild(im); $("sheetThumbs").appendChild(d);
+    });
+    if(lastPhotoBlobs.length) $("shareTip").textContent="التقرير ومعاه "+lastPhotoBlobs.length+" صورة تأكيد دفع.";
+  }).catch(function(){
+    var cv=reportCanvas(rec,2,[]); $("reportImg").src=cv.toDataURL("image/png");
+  });
 }
 $("sheetClose").onclick=function(){ $("sheet").hidden=true; };
 $("btnShare").onclick=function(){
@@ -522,8 +695,11 @@ $("btnShare").onclick=function(){
     if(!lastBlob){ $("shareTip").textContent="جاري تجهيز الصورة… جرّب تاني بعد لحظة."; return; }
     var file;
     try{ file=new File([lastBlob],name,{type:"image/png"}); }catch(e){ file=null; }
-    if(file && navigator.canShare && navigator.canShare({files:[file]}) && navigator.share){
-      navigator.share({files:[file],title:"تقرير المبيعات وحركة الصندوق",text:textVersion(rec)})
+    var files=[];
+    if(file) files.push(file);
+    lastPhotoBlobs.forEach(function(b,i){ try{ files.push(new File([b],"تأكيد-دفع-"+(i+1)+".jpg",{type:b.type||"image/jpeg"})) }catch(e){} });
+    if(file && navigator.canShare && navigator.canShare({files:files}) && navigator.share){
+      navigator.share({files:files,title:"تقرير المبيعات وحركة الصندوق",text:textVersion(rec)})
         .catch(function(err){ if(err&&err.name==="AbortError") return;
           $("shareTip").textContent="المشاركة المباشرة مش شغالة على الجهاز ده. اضغط \"حفظ الصورة\" وابعت الصورة من معرض الصور على واتساب."; });
       return;
@@ -538,6 +714,13 @@ $("btnDownload").onclick=function(){
   a.download="تقرير-"+dmy(lastRec.date).replace(/\//g,"-")+".png";
   document.body.appendChild(a); a.click(); a.remove();
   $("shareTip").textContent="لو مفيش تحميل بدأ، اضغط مطوّلاً على الصورة فوق واختار \"حفظ الصورة\".";
+};
+$("btnLink").onclick=function(){
+  if(!lastRec) return;
+  var u=encDay(lastRec);
+  $("shareTip").textContent=u;
+  if(navigator.share){ navigator.share({title:"تقرير "+dmy(lastRec.date),text:"تقرير "+dmy(lastRec.date)+" — للعرض فقط",url:u}).catch(function(){}); }
+  else if(navigator.clipboard){ navigator.clipboard.writeText(u).then(function(){ toast("تم نسخ الرابط") }).catch(function(){}); }
 };
 $("btnText").onclick=function(){
   if(!lastRec) return;
@@ -579,41 +762,51 @@ function renderHistory(){
   });
 }
 
-/* ================= DASHBOARD (demo data) ================= */
-var DEMO=[
-  {name:"فرع احمد ماهر (حريمي)",mgr:"كريم ابو عمر",prev:50,cash:1780,visa:1880,insta:0,vodafone:0,refund:0,expense:0,deposit:0,status:"ok",time:"10:12 م"},
-  {name:"فرع المشاية",mgr:"محمد سعيد",prev:1200,cash:3140,visa:2260,insta:540,vodafone:180,refund:120,expense:350,deposit:2000,status:"ok",time:"10:41 م"},
-  {name:"فرع شارع الجيش",mgr:"هشام فتحي",prev:800,cash:2050,visa:1420,insta:0,vodafone:0,refund:0,expense:210,deposit:1500,status:"late",time:"9:05 م"},
-  {name:"فرع توريل",mgr:"احمد سمير",prev:300,cash:980,visa:760,insta:120,vodafone:0,refund:60,expense:0,deposit:0,status:"ok",time:"11:02 م"},
-  {name:"فرع المنصورة الجديدة",mgr:"سارة منير",prev:0,cash:0,visa:0,insta:0,vodafone:0,refund:0,expense:0,deposit:0,status:"none",time:"—"}
-];
-function renderDash(){
-  var ts=0,tc=0,te=0,n=0;
-  $("dashDay").textContent=wd(todayISO())+" "+dmy(todayISO());
-  var box=$("branchList"); box.innerHTML="";
-  DEMO.forEach(function(b){
-    var c=calc(b);
-    if(b.status!=="none"){ ts+=c.sales; tc+=c.carry; te+=b.expense; n++; }
-    var cls=b.status==="ok"?"pill":(b.status==="late"?"pill warn":"pill bad");
-    var txt=b.status==="ok"?"تم الاستلام":(b.status==="late"?"متأخر":"لم يُرسل بعد");
-    var el=document.createElement("div"); el.className="br";
-    el.innerHTML='<div class="h"><div><div class="n">'+b.name+'</div><div class="s">'+b.mgr+' · '+b.time+'</div></div>'+
-      '<span class="'+cls+'">'+txt+'</span></div>'+
-      '<div class="rows">'+
-        '<div class="r"><span>مبيع كاش</span><b>'+fmt(b.cash)+'</b></div>'+
-        '<div class="r"><span>مبيع فيزا</span><b>'+fmt(b.visa)+'</b></div>'+
-        '<div class="r"><span>اجمالي مبيعات</span><b>'+fmt(c.sales)+'</b></div>'+
-        '<div class="r"><span>مصروفات</span><b>'+fmt(b.expense)+'</b></div>'+
-        '<div class="r hl"><span>رصيد مرحل</span><b>'+fmt(c.carry)+'</b></div>'+
-      '</div>';
-    box.appendChild(el);
+/* ================= READ-ONLY SHARE LINK ================= */
+function encDay(rec){
+  var o={d:rec.date,p:num(rec.prev),c:num(rec.cash),v:num(rec.visa),i:num(rec.insta),w:num(rec.vodafone),r:num(rec.refund),e:num(rec.expense),x:num(rec.deposit),n:rec.notes||""};
+  var b=btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+  b=b.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  return location.origin+location.pathname+"#v="+b;
+}
+function decDay(txt){
+  var b=String(txt||"").replace(/-/g,"+").replace(/_/g,"/");
+  while(b.length%4) b+="=";
+  var o=JSON.parse(decodeURIComponent(escape(atob(b))));
+  if(!o||typeof o.d!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(o.d)) throw new Error("bad");
+  var rec={date:o.d,notes:(o.n==null?"":String(o.n)).slice(0,400)};
+  [["prev","p"],["cash","c"],["visa","v"],["insta","i"],["vodafone","w"],["refund","r"],["expense","e"],["deposit","x"]].forEach(function(k){
+    var v=Number(o[k[1]]);
+    if(!isFinite(v)||Math.abs(v)>99999999) throw new Error("bad");
+    rec[k[0]]=v;
   });
-  $("kSales").textContent=fmt(ts);
-  $("kSalesSub").textContent="من "+n+" فرع أرسلوا تقريرهم";
-  $("kCarry").textContent=fmt(tc);
-  $("kExp").textContent=fmt(te);
-  $("kRep").textContent=n+" من "+DEMO.length;
-  $("kRepSub").textContent=(DEMO.length-n)+" فرع لم يُرسل بعد";
+  return rec;
+}
+function showShared(txt){
+  var host=$("roView");
+  document.querySelectorAll(".wrap").forEach(function(el){ el.style.display="none"; });
+  host.hidden=false;
+  var rec=null;
+  try{ rec=decDay(txt); }catch(e){ rec=null; }
+  if(!rec){
+    document.title="رابط غير صالح";
+    host.innerHTML='<div class="bad"><b>الرابط غير صالح</b><p>الرابط ده مش كامل أو اتغيّر. اطلب من الفرع يبعته تاني من التطبيق.</p></div>';
+    return;
+  }
+  var c=calc(rec);
+  document.title="تقرير "+dmy(rec.date);
+  var rows=[["رصيد سابق",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
+            ["اجمالي مبيعات",c.sales,"strong"],["مردود",rec.refund,""],["مصروفات",rec.expense,""],["الاجمالي",c.total,"strong"],
+            ["رصيد تم توريده",rec.deposit,""],["رصيد مرحل",c.carry,"strong"]];
+  var html='<div class="band"><h1>تقرير المبيعات وحركة الصندوق اليومي</h1><p>'+BRANCH+'</p></div>';
+  html+='<div class="card2"><div class="ro">نسخة للعرض فقط — مش ممكن تتعدّل</div>'+
+        '<div class="rhead"><span>اليوم / '+wd(rec.date)+'</span><span>'+dmy(rec.date)+'</span></div>'+
+        '<table>';
+  rows.forEach(function(r){ html+='<tr class="'+r[2]+'"><td>'+r[0]+'</td><td>'+fmt(r[1])+' ج.م</td></tr>'; });
+  html+='</table>';
+  if(rec.notes) html+='<p style="margin:12px 0 0;color:#5A6B78;font-size:13px">ملاحظات: '+rec.notes.replace(/[<>&]/g,"")+'</p>';
+  html+='<div class="foot">'+MANAGER+'</div></div>';
+  host.innerHTML=html;
 }
 
 /* ================= SAVE ================= */
@@ -647,15 +840,25 @@ $("dayPrev").onclick=function(){ setDate(shiftISO(st.date,-1)); };
 $("dayNext").onclick=function(){ setDate(shiftISO(st.date,1)); };
 $("tabEntry").onclick=function(){ tab("entry"); };
 $("tabHistory").onclick=function(){ tab("history"); };
-$("tabDash").onclick=function(){ tab("dash"); };
+$("tabAttach").onclick=function(){ tab("attach"); };
 $("btnSave").onclick=save;
+$("btnAddPhoto").onclick=function(){ $("photoInput").click(); };
+$("photoInput").onchange=function(){
+  var inp=this, f=inp.files?Array.prototype.slice.call(inp.files):[];
+  inp.value="";
+  if(!f.length) return;
+  pAdd(st.date,f).then(function(){ renderPhotos(); toast("تمت إضافة الصورة"); }).catch(function(){ toast("مش قادر أحفظ الصورة على الجهاز") });
+};
 
 function boot(){
+  var hm=/^#v=(.*)$/.exec(location.hash||"");
+  if(hm){ showShared(hm[1]); return; }
   loadDB();
   var d=mem.draft;
   if(d && d.date){ setDate(d.date); if(!recFor(d.date) && d.v) writeForm(d.v); update(); }
   else setDate(todayISO());
   if(curTab==="entry"){ $("actionbar").style.display=""; }
+  renderPhotos();
 }
 if(document.fonts && document.fonts.load){
   Promise.all([document.fonts.load("700 34px AppArabic"),document.fonts.load("400 20px AppArabic")])
