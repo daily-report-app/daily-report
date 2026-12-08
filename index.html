@@ -1913,7 +1913,13 @@ function boot(){
     }).catch(function(){}).then(function(){
       return pullDays().then(function(p){
         if(p && (p.added||p.updated)){
-          try{ renderHistory(); renderMonth(); if(recFor(st.date)) setDate(st.date); renderPhotos(); update(); }catch(e){}
+          try{
+            renderHistory(); renderMonth();
+            /* refresh the day on screen so رصيد سابق comes from the day that just arrived */
+            var typed=($("f_sanad")||{}).value||"";
+            if(recFor(st.date) || (!st.editing && !typed)) setDate(st.date);
+            renderPhotos(); update();
+          }catch(e){}
         }
       },function(){});
     }).then(function(){ return flushPhotos(); },function(){ return flushPhotos(); }).catch(function(){});
