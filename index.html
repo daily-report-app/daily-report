@@ -138,6 +138,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .sheet img{width:100%;display:block;border:1px solid var(--line);border-radius:12px;background:#fff}
 .sheet .acts{display:flex;flex-direction:column;gap:9px;margin-top:12px}
 .sheet .tip{font-size:11.5px;color:var(--muted);text-align:center;line-height:1.6;margin-top:2px}
+.toast.up{top:12px;bottom:auto}
 .toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#17222B;color:#fff;font-size:13.5px;font-weight:700;padding:11px 18px;border-radius:12px;z-index:80;opacity:0;pointer-events:none;transition:.2s;width:max-content;max-width:calc(100% - 28px);line-height:1.5;text-align:center}
 .toast.on{opacity:1}
 .storenone{background:#FDECEC;color:#8C2F28;border:1px solid #F3C9C6;border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:12px;line-height:1.6}
@@ -710,12 +711,13 @@ function carryBefore(iso){
   if(!best) return {value:0,from:null};
   var c=calc(best); return {value:c.carry,from:best.date};
 }
+function toastUp(){ var sh=$("sheet"); return !!(sh && !sh.hidden); }
 function toast(msg){
-  var t=$("toast"); t.textContent=msg; t.classList.add("on");
+  var t=$("toast"); t.textContent=msg; t.classList.add("on"); t.classList.toggle("up",toastUp());
   clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove("on")},2100);
 }
 function toastStay(msg,ms){
-  var t=$("toast"); t.textContent=msg; t.classList.add("on");
+  var t=$("toast"); t.textContent=msg; t.classList.add("on"); t.classList.toggle("up",toastUp());
   clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove("on")},ms||7000);
 }
 
@@ -1180,19 +1182,28 @@ var ATTSEQ=0;
 function renderAttach(){
   var host=$("attachList"); if(!host) return;
   var date=st.date, seq=++ATTSEQ;
-  Promise.all([pList(date).catch(function(){return [];}), cloudPhotos(date).catch(function(){return [];})]).then(function(res){
+  Promise.all([pList(date).catch(function(){return [];}),
+               cloudPhotos(date).then(function(l){ return {ok:true,list:l||[]}; },function(){ return {ok:false,list:[]}; })]).then(function(res){
     if(seq!==ATTSEQ || date!==st.date) return;
+    var cloudOk=res[1].ok;
     var mm=mergePhotos((res[0]||[]).filter(function(x){ return String(x.date)===date; }),
-                       (res[1]||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; }));
+                       (res[1].list||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; }));
     var items=mm.local, far=mm.cloud;
     AURLS.forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}}); AURLS=[];
     host.innerHTML="";
     var n=items.length+far.length;
+    /* offline with nothing local: never say "0 صور" when we could not ask the server */
+    var unknown=(!n && !cloudOk);
     if($("attachCount")) $("attachCount").textContent=n?("("+n+" صورة)"):"";
     var card=document.createElement("div"); card.className="card";
     var h=document.createElement("h2");
-    h.innerHTML='<span>مرفقات يوم '+dmy(date)+' — '+wd(date)+'</span><span class="hint">'+n+' صورة</span>';
+    h.innerHTML='<span>مرفقات يوم '+dmy(date)+' — '+wd(date)+'</span><span class="hint">'+(unknown?'—':(n+' صورة'))+'</span>';
     card.appendChild(h);
+    if(unknown){
+      card.insertAdjacentHTML("beforeend",'<p class="hint" style="margin:0">مش قادر أجيب الصور من السيرفر دلوقتي — اضغط مزامنة أو افتح اليوم تاني.</p>');
+      host.appendChild(card);
+      return;
+    }
     if(!n){
       card.insertAdjacentHTML("beforeend",'<p class="hint" style="margin:0">مفيش مرفقات لليوم ده. بدّل اليوم من تقرير اليوم أو من السجل، أو ضيف صورة من تقرير اليوم.</p>');
       host.appendChild(card);
