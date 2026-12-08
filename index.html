@@ -382,7 +382,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
         <h2>حركة الصندوق</h2>
         <div class="grid one" style="margin-bottom:10px">
           <div class="field auto"><label for="f_prev">رصيد سابق <span class="lk">🔒 محسوب تلقائي</span></label>
-            <div class="box"><input id="f_prev" inputmode="decimal" autocomplete="off" placeholder="0"><span class="unit">ج.م</span></div>
+            <div class="box"><input id="f_prev" inputmode="decimal" autocomplete="off" placeholder="—"><span class="unit">ج.م</span></div>
             <div class="sub" id="prevHint">—</div>
           </div>
         </div>
@@ -691,6 +691,17 @@ function shownPrev(rec){
   var cb=carryBefore(String(rec&&rec.date));
   if(cb && cb.from && num(cb.value)) return {value:num(cb.value),auto:true,from:cb.from};
   return {value:0,auto:false,from:null};
+}
+function remoteCarry(iso){
+  if(!iso) return Promise.resolve({value:0,from:null});
+  return fetch(SB.url+"/rest/v1/days?select=*&date=lt."+encodeURIComponent(iso)+"&order=date.desc&limit=1",{headers:sbHdr()})
+    .then(function(r){ return r.ok?r.json():[]; })
+    .then(function(rows){
+      if(!rows||!rows.length) return {value:0,from:null};
+      var rec=cloudRec(rows[0]);
+      if(!recFor(rec.date)){ mem.records.push(rec); mem.records.sort(function(a,b){ return a.date<b.date?-1:1; }); try{ saveDB(); }catch(e){} }
+      return {value:num(calc(rec).carry),from:rec.date};
+    }).catch(function(){ return {value:0,from:null}; });
 }
 function carryBefore(iso){
   var best=null;
@@ -1119,7 +1130,25 @@ function setDate(iso,keepValues){
   }
   var cb2=carryBefore(iso);
   var ph=$("prevHint");
-  if(ph) ph.textContent=cb2.from?("محسوب تلقائي من رصيد مرحل يوم "+dmy(cb2.from)+" — مقفول"):"أول يوم مسجّل — الرصيد 0 ومقفول";
+  var fpv2=$("f_prev");
+  if(cb2.from && !num(cb2.value)){
+    /* the day before is on this device but without its numbers yet: ask the server, do not show a locked 0 */
+    if(ph) ph.textContent="بيتحسب من رصيد مرحل يوم "+dmy(cb2.from)+"…";
+    if(fpv2) fpv2.value="";
+    var wantISO=iso;
+    remoteCarry(iso).then(function(rc){
+      if(st.date!==wantISO) return;
+      var f=$("f_prev");
+      if(f) f.value=String(num(rc.value));
+      var h=$("prevHint");
+      if(h) h.textContent=rc.from?("محسوب تلقائي من رصيد مرحل يوم "+dmy(rc.from)+" — مقفول"):"أول يوم مسجّل — الرصيد 0 ومقفول";
+      try{ recomputeChain(); }catch(e){}
+      try{ update(); }catch(e){}
+    });
+  } else if(ph){
+    ph.textContent=cb2.from?("محسوب تلقائي من رصيد مرحل يوم "+dmy(cb2.from)+" — مقفول"):"أول يوم مسجّل — الرصيد 0 ومقفول";
+    if(fpv2 && !st.editing && !num(cb2.value)) fpv2.value="0";
+  }
   $("editBanner").hidden=!st.editing;
   $("lockModal").hidden=true; pending=null;
   if(rec && needsAuth(rec)){
