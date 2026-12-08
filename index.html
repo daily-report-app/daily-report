@@ -257,6 +257,25 @@ main{padding:14px 14px 190px;background:var(--bg)}
   .rov td:first-child{font-size:15.5px}
   .rov td:last-child{font-size:17px}
 }
+
+/* ===== viewer band: same ink and magenta scarf as the app and the report file ===== */
+.rov .band{background:#271614;box-shadow:inset 0 -3px 0 #EE438B}
+.rov .band h1{font-size:15.5px;line-height:1.35;white-space:nowrap}
+.rov .band p{font-size:12px;color:#F3B9D2;opacity:1}
+@media (min-width:700px){ .rov .band h1{font-size:22px} }
+/* ===== delete a saved day ===== */
+.dellist{max-height:50vh;overflow:auto;margin:6px 0 10px}
+.drow{display:flex;align-items:center;gap:10px;width:100%;border:1px solid #F0E8EA;border-radius:12px;background:#fff;padding:10px 12px;margin-bottom:8px;font:inherit;cursor:pointer;text-align:right}
+.drow .dd{flex:1;display:flex;flex-direction:column;min-width:0}
+.drow .dd b{font-size:15px;color:#271614}
+.drow .dd i{font-size:12px;color:#7A6B6E;font-style:normal;margin-top:2px}
+.drow .dn{display:flex;flex-direction:column;align-items:flex-end;min-width:68px}
+.drow .dn b{font-size:14px;color:#271614;font-variant-numeric:tabular-nums}
+.drow .dn i{font-size:11px;color:#7A6B6E;font-style:normal;margin-top:2px}
+.delcard{background:#FCE9F1;border:1px solid #F3BBD2;border-radius:12px;padding:12px;margin:4px 0 10px}
+.dlrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#7A6B6E;padding:5px 0}
+.dlrow b{color:#271614;font-variant-numeric:tabular-nums}
+.btn.danger{background:#271614;border-color:#271614;color:#fff}
 </style>
 </head>
 <body>
@@ -434,7 +453,27 @@ main{padding:14px 14px 190px;background:var(--bg)}
     <label class="flab" for="setManager">اسم المدير</label>
     <input class="tin" id="setManager" autocomplete="off">
     <div class="acts"><button class="btn ghost" id="btnSaveNames" type="button">حفظ الأسماء</button></div>
+    <div class="acts"><button class="btn danger" id="btnDelDay" type="button">حذف يوم محفوظ</button></div>
     <p class="tip">الأسماء دي بتظهر في التقرير اليومي وتقرير الشهر.</p>
+  </div>
+</div>
+<div class="sheet" id="delSheet" hidden>
+  <div class="panel">
+    <div class="ph"><h3>حذف يوم محفوظ</h3><button class="x" id="delClose" type="button">✕</button></div>
+    <p class="tip">اختار اليوم اللي عايز تحذفه. الحذف دايمًا محتاج كلمة السر.</p>
+    <div id="delList" class="dellist"></div>
+    <div id="delPrev" hidden>
+      <div class="delcard">
+        <div class="dlrow"><span>اليوم</span><b id="delDate">—</b></div>
+        <div class="dlrow"><span>اجمالي مبيعات</span><b id="delSales">—</b></div>
+        <div class="dlrow"><span>رصيد مرحل</span><b id="delCarry">—</b></div>
+      </div>
+      <p class="tip" id="delNote"></p>
+      <div class="acts">
+        <button class="btn danger" id="delGo" type="button">تأكيد الحذف</button>
+        <button class="btn ghost" id="delBack" type="button">رجوع للقائمة</button>
+      </div>
+    </div>
   </div>
 </div>
 <div class="sheet" id="cpSheet" hidden>
@@ -925,12 +964,7 @@ function renderHistory(){
     del.onclick=function(e){
       e.stopPropagation();
       if(del.classList.contains("confirm")){
-        var doDel=function(){
-          mem.records=mem.records.filter(function(x){return x.date!==r.date});
-          if(st.date===r.date) setDate(r.date);
-          saveDB(); renderHistory(); toast("تم حذف اليوم");
-        };
-        if(needsAuth(r)) askAuth(r,"delete",doDel); else doDel();
+        askAuth(r,"delete",function(){ deleteDayRec(r); });
       } else {
         del.classList.add("confirm"); del.textContent="تأكيد؟";
         setTimeout(function(){ del.classList.remove("confirm"); del.textContent="✕"; },2600);
@@ -1155,6 +1189,13 @@ function loadNames(){
 function saveNames(b,m){ try{ localStorage.setItem("dr-names",JSON.stringify({branch:b,manager:m})); }catch(e){} }
 $("btnSettings").onclick=function(){ $("setBranch").value=BRANCH; $("setManager").value=MANAGER; $("setSheet").hidden=false; };
 $("setClose").onclick=function(){ $("setSheet").hidden=true; };
+$("btnDelDay").onclick=function(){ $("setSheet").hidden=true; openDelSheet(); };
+$("delClose").onclick=function(){ $("delSheet").hidden=true; };
+$("delBack").onclick=function(){ $("delPrev").hidden=true; $("delList").hidden=false; delPick=null; };
+$("delGo").onclick=function(){
+  var r=delPick; if(!r) return;
+  askAuth(r,"delete",function(){ $("delSheet").hidden=true; deleteDayRec(r); });
+};
 $("btnSaveNames").onclick=function(){
   var b=$("setBranch").value.trim(), m=$("setManager").value.trim();
   if(!b||!m){ toast("اكتب اسم الفرع واسم المدير"); return; }
@@ -1206,6 +1247,51 @@ $("cpSave").onclick=function(){
     };
   }).catch(function(){ $("cpErr").textContent="مش قادر أحفظ كلمة السر على الجهاز"; });
 };
+/* ================= DELETE A SAVED DAY ================= */
+function nextRecAfter(iso){
+  var nx=null;
+  mem.records.forEach(function(x){ if(x.date>iso && (!nx||x.date<nx.date)) nx=x; });
+  return nx;
+}
+function deleteDayRec(r){
+  var c=calc(r), opening=num(r.prev), name=dmy(r.date);
+  var nx=nextRecAfter(r.date), chain="";
+  mem.records=mem.records.filter(function(x){ return x.date!==r.date; });
+  if(nx && num(nx.prev)!==opening){ nx.prev=opening; chain=" · رصيد سابق "+dmy(nx.date)+" بقى "+fmt(opening); }
+  if(st.date===r.date) setDate(r.date);
+  saveDB(); renderHistory(); renderMonth(); update();
+  toast("اتحذف يوم "+name+" — مبيعات "+fmt(c.sales)+chain);
+}
+var delPick=null;
+function openDelSheet(){
+  delPick=null; $("delPrev").hidden=true; $("delList").hidden=false;
+  var host=$("delList");
+  var list=mem.records.slice().sort(function(a,b){ return a.date<b.date?1:-1; });
+  if(!list.length){ host.innerHTML='<p class="tip">مفيش أيام محفوظة لسه.</p>'; }
+  else{
+    host.innerHTML=list.map(function(r){
+      var c=calc(r);
+      return '<button class="drow" type="button" data-d="'+r.date+'">'+
+        '<span class="dd"><b>'+dmy(r.date)+'</b><i>'+wd(r.date)+'</i></span>'+
+        '<span class="dn"><b>'+fmt(c.sales)+'</b><i>مبيعات</i></span>'+
+        '<span class="dn"><b>'+fmt(c.carry)+'</b><i>مرحل</i></span></button>';
+    }).join("");
+    Array.prototype.forEach.call(host.querySelectorAll(".drow"),function(b){
+      b.onclick=function(){ pickDel(b.getAttribute("data-d")); };
+    });
+  }
+  $("delSheet").hidden=false;
+}
+function pickDel(iso){
+  var r=recFor(iso); if(!r) return;
+  delPick=r; var c=calc(r), nx=nextRecAfter(iso);
+  $("delDate").textContent=dmy(r.date)+" — "+wd(r.date);
+  $("delSales").textContent=fmt(c.sales)+" ج.م";
+  $("delCarry").textContent=fmt(c.carry)+" ج.م";
+  $("delNote").textContent=nx?("رصيد سابق يوم "+dmy(nx.date)+" هيتظبط على "+fmt(num(r.prev))+" ج.م بعد الحذف."):"مفيش يوم بعده، فمفيش سلسلة هتتأثر.";
+  $("delList").hidden=true; $("delPrev").hidden=false;
+}
+
 /* ================= ALL-DAYS READ-ONLY LINK ================= */
 var ROB=null, ROM=null;
 function b36(n){ n=Math.round((Number(n)||0)*100); var neg=n<0; n=Math.abs(n); return (neg?"-":"")+n.toString(36); }
