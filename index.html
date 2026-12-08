@@ -549,9 +549,7 @@ function reportCanvas(rec,scale,photos){
   var nlines=notes?wrap(c0,notes,noteW,20,"400"):[];
   var row1H=Math.max(86,34+nlines.length*30);
   var headH=78, labH=72, tableH=headH+row1H+labH*5;
-  var phRows=Math.ceil(photos.length/2);
-  var phH=photos.length?(54+phRows*(300+16)):0;
-  var H=M+108+66+tableH+80+M+phH;
+  var H=M+108+66+tableH+80+M;
   var cv=document.createElement("canvas"); cv.width=W*scale; cv.height=H*scale;
   var c=cv.getContext("2d"); c.scale(scale,scale); c.direction="rtl"; c.textBaseline="middle";
   c.fillStyle="#fff"; c.fillRect(0,0,W,H);
@@ -620,22 +618,6 @@ function reportCanvas(rec,scale,photos){
   c.fillStyle=BRAND; c.textAlign="center"; c.font="700 "+fit(c,MANAGER,CW-60,28,"700")+"px "+F;
   c.fillText(MANAGER,W/2,ry+40);
   c.restore();
-  if(photos.length){
-    var py=ry+80+18, iw=(CW-16)/2, ih=300, k;
-    c.textAlign="right"; c.fillStyle=BRAND; c.font="700 24px "+F;
-    c.fillText("صور تأكيد الدفع",M+CW,py+12);
-    py+=30;
-    for(k=0;k<photos.length;k++){
-      var im=photos[k]; if(!im) continue;
-      var col=k%2, row=Math.floor(k/2);
-      var x=M+(1-col)*(iw+16), yy=py+row*(ih+16);
-      c.save(); rr(c,x,yy,iw,ih,14); c.clip();
-      var sc2=Math.max(iw/im.width,ih/im.height);
-      c.drawImage(im,x+(iw-im.width*sc2)/2,yy+(ih-im.height*sc2)/2,im.width*sc2,im.height*sc2);
-      c.restore();
-      c.strokeStyle="#E2D5DA"; c.lineWidth=1.5; rr(c,x,yy,iw,ih,14); c.stroke();
-    }
-  }
   c.strokeStyle="#E2D5DA"; c.lineWidth=1.5; rr(c,M+0.75,M+0.75,CW-1.5,H-2*M-1.5,18); c.stroke();
   return cv;
 }
@@ -666,26 +648,13 @@ function textVersion(rec){
 var lastRec=null,lastBlob=null,lastURL=null;
 function showReport(rec){
   lastRec=rec; lastPhotoBlobs=[];
-  $("sheet").hidden=false;
+  var cv=reportCanvas(rec,2);
+  $("reportImg").src=cv.toDataURL("image/png");
   $("sheetTitle").textContent="تقرير "+dmy(rec.date);
-  $("shareTip").textContent="";
+  $("sheet").hidden=false;
   $("sheetThumbs").innerHTML="";
-  pList(rec.date).then(function(items){
-    lastPhotoBlobs=items.map(function(it){return it.blob});
-    return Promise.all(items.map(function(it){return loadImg(it.blob)}));
-  }).then(function(loaded){
-    var ok=loaded.filter(Boolean);
-    var cv=reportCanvas(rec,2,ok.map(function(o){return o.img}));
-    $("reportImg").src=cv.toDataURL("image/png");
-    cv.toBlob(function(b){ if(lastURL) URL.revokeObjectURL(lastURL); lastBlob=b; lastURL=URL.createObjectURL(b); },"image/png");
-    ok.slice(0,6).forEach(function(o){
-      var d=document.createElement("div"); d.className="thumb";
-      var im=document.createElement("img"); im.src=o.url; d.appendChild(im); $("sheetThumbs").appendChild(d);
-    });
-    if(lastPhotoBlobs.length) $("shareTip").textContent="التقرير ومعاه "+lastPhotoBlobs.length+" صورة تأكيد دفع.";
-  }).catch(function(){
-    var cv=reportCanvas(rec,2,[]); $("reportImg").src=cv.toDataURL("image/png");
-  });
+  $("shareTip").textContent="";
+  cv.toBlob(function(b){ if(lastURL) URL.revokeObjectURL(lastURL); lastBlob=b; lastURL=URL.createObjectURL(b); },"image/png");
 }
 $("sheetClose").onclick=function(){ $("sheet").hidden=true; };
 $("btnShare").onclick=function(){
@@ -695,11 +664,8 @@ $("btnShare").onclick=function(){
     if(!lastBlob){ $("shareTip").textContent="جاري تجهيز الصورة… جرّب تاني بعد لحظة."; return; }
     var file;
     try{ file=new File([lastBlob],name,{type:"image/png"}); }catch(e){ file=null; }
-    var files=[];
-    if(file) files.push(file);
-    lastPhotoBlobs.forEach(function(b,i){ try{ files.push(new File([b],"تأكيد-دفع-"+(i+1)+".jpg",{type:b.type||"image/jpeg"})) }catch(e){} });
-    if(file && navigator.canShare && navigator.canShare({files:files}) && navigator.share){
-      navigator.share({files:files,title:"تقرير المبيعات وحركة الصندوق",text:textVersion(rec)})
+    if(file && navigator.canShare && navigator.canShare({files:[file]}) && navigator.share){
+      navigator.share({files:[file],title:"تقرير المبيعات وحركة الصندوق",text:textVersion(rec)})
         .catch(function(err){ if(err&&err.name==="AbortError") return;
           $("shareTip").textContent="المشاركة المباشرة مش شغالة على الجهاز ده. اضغط \"حفظ الصورة\" وابعت الصورة من معرض الصور على واتساب."; });
       return;
