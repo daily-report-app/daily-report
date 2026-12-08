@@ -1266,6 +1266,65 @@ $("linkShare").onclick=function(){
   else $("linkCopy").click();
 };
 
+$("dateBtn").onclick=function(){ var i=$("f_date"); try{ if(i.showPicker){ i.showPicker(); return; } }catch(e){} i.focus(); i.click(); };
+$("dayPrev").onclick=function(){ setDate(shiftISO(st.date,-1)); };
+$("dayNext").onclick=function(){ setDate(shiftISO(st.date,1)); };
+$("btnNewDay").onclick=function(){ setDate(todayISO()); toast("جاهز لتسجيل يوم"); };
+$("lockCancel").onclick=function(){ closeLock(true); };
+$("lockChk").onchange=function(){ $("recDone").disabled=!this.checked; };
+$("pwSave").onclick=function(){
+  var a=$("pw1").value, b=$("pw2").value;
+  if(a.length<4){ $("lockErr").textContent="كلمة السر لازم 4 حروف أو أرقام على الأقل"; return; }
+  if(a!==b){ $("lockErr").textContent="الكلمتين مش زي بعض"; return; }
+  var code=makeRecovery();
+  $("lockErr").textContent="";
+  setPassword(a,code).then(function(){
+    try{ localStorage.setItem("dr-pending-rec",code); }catch(e){}
+    showRec(code);
+    $("recDone").onclick=function(){
+      try{ localStorage.removeItem("dr-pending-rec"); }catch(e){}
+      $("lockCancel").hidden=false;
+      unlockAndRun();
+    };
+  }).catch(function(){ $("lockErr").textContent="مش قادر أحفظ كلمة السر على الجهاز"; });
+};
+$("pwGo").onclick=function(){
+  var v=$("pwIn").value; if(!v) return;
+  checkPassword(v).then(function(ok){
+    if(ok){ unlockAndRun(); }
+    else { $("lockErr").textContent="كلمة السر غلط"; $("pwIn").value=""; }
+  });
+};
+$("pwForgot").onclick=function(){
+  $("lockAsk").hidden=true; $("lockReset").hidden=false; $("lockErr").textContent="";
+};
+$("recGo").onclick=function(){
+  checkRecovery($("recIn").value).then(function(ok){
+    if(!ok){ $("lockErr").textContent="كود الاستعادة غلط"; return; }
+    $("lockErr").textContent=""; $("lockReset").hidden=true; $("lockSet").hidden=false;
+    $("lockSub").textContent="اكتب كلمة سر جديدة";
+  });
+};
+$("tabEntry").onclick=function(){ tab("entry"); };
+$("tabHistory").onclick=function(){ tab("history"); };
+$("tabAttach").onclick=function(){ tab("attach"); };
+$("btnSave").onclick=save;
+$("mPrev").onclick=function(){ mcur.m--; if(mcur.m<0){mcur.m=11;mcur.y--;} renderMonth(); };
+$("mNext").onclick=function(){ mcur.m++; if(mcur.m>11){mcur.m=0;mcur.y++;} renderMonth(); };
+$("btnMonth").onclick=function(){
+  var list=mRecords();
+  if(!list.length){ toast("مفيش أيام محفوظة في الشهر ده"); return; }
+  var cv=monthCanvas(list);
+  showCanvas(cv,"تقرير "+mLabel(),"تقرير-شهر-"+mKey(),"month");
+};
+$("btnAddPhoto").onclick=function(){ $("photoInput").click(); };
+$("photoInput").onchange=function(){
+  var inp=this, f=inp.files?Array.prototype.slice.call(inp.files):[];
+  inp.value="";
+  if(!f.length) return;
+  pAdd(st.date,f).then(function(){ renderPhotos(); toast("تمت إضافة الصورة"); }).catch(function(){ toast("مش قادر أحفظ الصورة على الجهاز") });
+};
+
 function boot(){
   var hm=/^#v=(.*)$/.exec(location.hash||"");
   if(hm){ showShared(hm[1]); return; }
