@@ -1014,7 +1014,11 @@ function openDayView(rec){
   h.hidden=false;
   h.scrollTop=0;
   var b=$("dvBack"); if(b) b.onclick=function(){ closeDayView(); };
-  var e=$("dvEdit"); if(e) e.onclick=function(){ closeDayView(); setDate(rec.date); tab("entry"); };
+  var e=$("dvEdit"); if(e) e.onclick=function(){
+    if(needsAuth(rec)){
+      askAuth(rec,"edit",function(){ UNLOCKED[rec.date]=1; lockForm(false); closeDayView(); setDate(rec.date); tab("entry"); });
+    } else { closeDayView(); setDate(rec.date); tab("entry"); }
+  };
 }
 function closeDayView(){
   var h=$("dayView"); if(!h) return;
