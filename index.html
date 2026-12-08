@@ -1876,13 +1876,14 @@ function entryPushDay(d){
       return o;
     }); });
 }
+/* only yesterday's carry comes back from the server, nothing else */
 function entryPrevCarry(){
-  return fetch(SB.url+"/rest/v1/days?select=*&date=lt."+entryTodayISO()+"&order=date.desc&limit=1",{headers:sbHdr()})
-    .then(function(r){ return r.ok?r.json():[]; })
-    .then(function(rows){
-      if(!rows||!rows.length) return null;
-      var c=calc(cloudRec(rows[0]));
-      return {value:c.carry,from:String(rows[0].date)};
+  return fetch(SB.url+"/rest/v1/rpc/entry_prev_carry",{method:"POST",
+    headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify({p_key:(ENTRY&&ENTRY.key)||""})})
+    .then(function(r){ return r.ok?r.json():null; })
+    .then(function(o){
+      if(!o||!o.from) return null;
+      return {value:Number(o.prev)||0,from:String(o.from)};
     },function(){ return null; });
 }
 function entryLoadToday(){
@@ -1913,6 +1914,7 @@ function entryMode(key){
   document.title="تسجيل يوم — مسؤول الفرع";
   var sub=$("branchSub"); if(sub) sub.textContent=(sub.textContent||"")+" — تسجيل اليوم";
   var bl=$("btnSaveLabel"); if(bl) bl.textContent="حفظ اليوم";
+  var fpv=$("f_prev"); if(fpv) fpv.readOnly=true;
   BACKEND={pushDay:entryPushDay,fetchKey:sbFetchKey};
   UNLOCKED[entryTodayISO()]=1;
   loadDB();
