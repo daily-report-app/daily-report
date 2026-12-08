@@ -470,6 +470,20 @@ main{padding:14px 14px 190px;background:var(--bg)}
     <label class="flab" for="setManager">اسم المدير</label>
     <input class="tin" id="setManager" autocomplete="off">
     <div class="acts"><button class="btn ghost" id="btnSaveNames" type="button">حفظ الأسماء</button></div>
+    <label class="flab">مفتاح الرفع للسيرفر</label>
+    <div id="keyLock">
+      <p class="tip">المفتاح ده بيخلي التطبيق يرفع الأيام للسيرفر. اكتب كلمة السر عشان تشوفه أو تحطه على جهاز تاني.</p>
+      <input class="tin" id="keyPw" type="password" autocomplete="off" placeholder="كلمة السر">
+      <div class="acts"><button class="btn ghost" id="btnKeyShow" type="button">إظهار المفتاح</button></div>
+    </div>
+    <div id="keyOpen" hidden>
+      <input class="tin" id="keyVal" readonly dir="ltr" style="font-size:13px">
+      <div class="acts"><button class="btn" id="btnKeyCopy" type="button">نسخ المفتاح</button></div>
+      <label class="flab" for="keyIn">مفتاح جهاز تاني</label>
+      <input class="tin" id="keyIn" dir="ltr" autocomplete="off" placeholder="الصق المفتاح هنا">
+      <div class="acts"><button class="btn ghost" id="btnKeySave" type="button">حفظ المفتاح</button></div>
+    </div>
+    <p class="tip" id="keyMsg"></p>
     <div class="acts"><button class="btn danger" id="btnDelDay" type="button">حذف يوم محفوظ</button></div>
     <p class="tip">الأسماء دي بتظهر في التقرير اليومي وتقرير الشهر.</p>
   </div>
@@ -1472,6 +1486,45 @@ function loadNames(){
 }
 function saveNames(b,m){ try{ localStorage.setItem("dr-names",JSON.stringify({branch:b,manager:m})); }catch(e){} }
 $("btnSettings").onclick=function(){ $("setBranch").value=BRANCH; $("setManager").value=MANAGER; $("setSheet").hidden=false; };
+
+/* ---- write key: shown behind the app password, pasteable on a second device ---- */
+function keyMsg(t,ok){ var m=$("keyMsg"); if(!m) return; m.textContent=t||""; m.style.color=ok?"#1E7B4F":"#B3123E"; }
+$("btnKeyShow").onclick=function(){
+  var pw=$("keyPw")?$("keyPw").value:"";
+  if(!pw){ keyMsg("اكتب كلمة السر الأول"); return; }
+  checkPassword(pw).then(function(ok){
+    if(!ok){ keyMsg("كلمة السر غلط"); return; }
+    $("keyPw").value="";
+    return sbEnsureKey().then(function(k){
+      $("keyVal").value=k; $("keyLock").hidden=true; $("keyOpen").hidden=false;
+      keyMsg("المفتاح ده هو اللي بيخلي أي جهاز يرفع. انسخه وحطه على الجهاز التاني.",true);
+    }).catch(function(){ keyMsg("مش قادر أجيب المفتاح دلوقتي — اتأكد من النت وجرب تاني"); });
+  }).catch(function(){ keyMsg("كلمة السر غلط"); });
+};
+$("btnKeyCopy").onclick=function(){
+  var v=$("keyVal").value||"";
+  if(!v){ keyMsg("مفيش مفتاح أعرضه"); return; }
+  var done=function(){ keyMsg("اتنسخ ✓",true); };
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(v).then(done,function(){ fallback(); }); }
+  else fallback();
+  function fallback(){ try{ var el=$("keyVal"); el.removeAttribute("readonly"); el.select(); document.execCommand("copy"); el.setAttribute("readonly","readonly"); done(); }catch(e){ keyMsg("انسخه يدوي من الخانة اللي فوق"); } }
+};
+$("btnKeySave").onclick=function(){
+  var v=String($("keyIn").value||"").trim();
+  if(!v){ keyMsg("الصق المفتاح الأول"); return; }
+  var prev=sbKey();
+  sbSetKey(v);
+  var rec=mem.records.slice(-1)[0];
+  var check=rec?BACKEND.pushDay(rec):Promise.resolve(null);
+  check.then(function(){
+    $("keyIn").value=""; $("keyVal").value=v;
+    if(rec){ keyMsg("المفتاح اتحفظ ✓ والجهاز ده بقى يرفع عادي",true); try{ flushSync(); flushPhotos(); }catch(e){} }
+    else keyMsg("المفتاح اتحفظ. هيتأكد أول ما تحفظ يوم.",true);
+  },function(){
+    sbSetKey(prev);
+    keyMsg("المفتاح ده مش مظبوط — رجّعت المفتاح اللي كان شغال");
+  });
+};
 $("setClose").onclick=function(){ $("setSheet").hidden=true; };
 $("btnDelDay").onclick=function(){ $("setSheet").hidden=true; openDelSheet(); };
 $("delClose").onclick=function(){ $("delSheet").hidden=true; };
