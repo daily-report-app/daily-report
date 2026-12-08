@@ -490,6 +490,8 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <div class="acts"><button class="btn ghost" id="btnKeySave" type="button">حفظ المفتاح</button></div>
     </div>
     <p class="tip" id="keyMsg"></p>
+    <label class="flab">حالة الرفع</label>
+    <p class="tip" id="upStatus" style="color:#33414D;line-height:1.9">—</p>
     <div class="acts"><button class="btn danger" id="btnDelDay" type="button">حذف يوم محفوظ</button></div>
     <p class="tip">الأسماء دي بتظهر في التقرير اليومي وتقرير الشهر.</p>
   </div>
@@ -828,9 +830,10 @@ function uploadPhoto(ph){
     });
   });
 }
+var photoAgain=false;
 function flushPhotos(){
   if(!BACKEND||!BACKEND.pushDay) return Promise.resolve({wired:false});
-  if(photoBusy) return Promise.resolve({busy:true});
+  if(photoBusy){ photoAgain=true; return Promise.resolve({busy:true}); }
   photoBusy=true;
   return pAll().then(function(list){
     var todo=(list||[]).filter(function(x){ return !x.up; });
@@ -840,7 +843,11 @@ function flushPhotos(){
         return uploadPhoto(ph).then(function(){ done++; }).catch(function(){ failed++; });
       });
     });
-    return chain.then(function(){ photoBusy=false; return {done:done,failed:failed,total:todo.length}; });
+    return chain.then(function(){
+      photoBusy=false;
+      if(photoAgain){ photoAgain=false; setTimeout(function(){ flushPhotos().then(function(){ try{ renderUpStatus(); }catch(e){} },function(){}); },400); }
+      return {done:done,failed:failed,total:todo.length};
+    });
   }).catch(function(e){ photoBusy=false; throw e; });
 }
 /* deleting a day takes its photos with it, so the management view never shows a deleted day */
@@ -1619,13 +1626,29 @@ function showShared(txt){
 
 
 /* ================= SETTINGS / NAMES ================= */
+function pendingPhotos(){
+  return pAll().then(function(list){ return (list||[]).filter(function(x){ return !x.up; }).length; },function(){ return 0; });
+}
+function nPhoto(n){ return n===1?"1 صورة":(n+" صور"); }
+function nDay(n){ return n===1?"1 يوم":(n+" يوم"); }
+function renderUpStatus(){
+  var el=$("upStatus"); if(!el) return;
+  var pd=pendingSync().length;
+  pendingPhotos().then(function(ph){
+    el.innerHTML='أيام لسه مارفعتش: <b>'+pd+'</b><br>صور لسه مارفعتش: <b>'+ph+'</b>';
+  });
+}
 function loadNames(){
   try{ var o=JSON.parse(localStorage.getItem("dr-names")||"null");
     if(o){ if(o.branch) BRANCH=String(o.branch).slice(0,60); if(o.manager) MANAGER=String(o.manager).slice(0,60); }
   }catch(e){}
 }
 function saveNames(b,m){ try{ localStorage.setItem("dr-names",JSON.stringify({branch:b,manager:m})); }catch(e){} }
-$("btnSettings").onclick=function(){ $("setBranch").value=BRANCH; $("setManager").value=MANAGER; $("setSheet").hidden=false; };
+$("btnSettings").onclick=function(){
+  $("setBranch").value=BRANCH; $("setManager").value=MANAGER;
+  $("setSheet").hidden=false;
+  try{ renderUpStatus(); }catch(e){}
+};
 
 /* ---- visible sync button: pull, then push what is unsent, then say what happened ---- */
 $("btnSync").onclick=function(){
@@ -1640,14 +1663,24 @@ $("btnSync").onclick=function(){
     try{ renderHistory(); renderMonth(); if(recFor(st.date)) setDate(st.date); renderPhotos(); update(); }catch(e){}
     return flushSync();
   }).then(function(r){
-    return flushPhotos().then(function(){ return r; },function(){ return r; });
-  }).then(function(r){
+    return flushPhotos().then(function(f){ return {r:r,f:f||{}}; },function(){ return {r:r,f:{}}; });
+  }).then(function(res){
+    var r=res.r||{}, f=res.f||{};
     var sent=(r&&r.sent)?r.sent.length:0, failed=(r&&r.failed)?r.failed.length:0;
-    var n=added+sent;
-    if(failed) toastStay("اتزامن "+n+" أيام · فيه "+failed+" لسه — جرّب تاني",6000);
-    else if(n>0) toastStay("اتزامن "+n+" أيام ✓",5000);
-    else toastStay("تمت المزامنة ✓ — كل حاجة محدّثة",5000);
-    finish();
+    var days=added+sent, up=(f&&f.done)||0;
+    try{ renderUpStatus(); }catch(e){}
+    return pendingPhotos().then(function(still){
+      var bits=[];
+      if(days>0) bits.push(nDay(days));
+      if(up>0) bits.push(nPhoto(up));
+      var msg;
+      if(bits.length) msg="اتزامن "+bits.join(" و ")+" ✓";
+      else msg="تمت المزامنة ✓ — كل حاجة محدّثة";
+      if(still>0) msg+=" · "+nPhoto(still)+" لسه بترفع";
+      if(failed) msg+=" · فيه "+nDay(failed)+" لسه — جرّب تاني";
+      toastStay(msg,6000);
+      finish();
+    });
   }).catch(function(){
     toastStay(navigator.onLine===false?"مفيش نت — جرّب تاني لما النت يرجع":"المزامنة فشلت — جرّب تاني",6000);
     finish();
