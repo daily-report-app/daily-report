@@ -1862,6 +1862,15 @@ function entryPushDay(d){
       return o;
     }); });
 }
+function entryPrevCarry(){
+  return fetch(SB.url+"/rest/v1/days?select=*&date=lt."+entryTodayISO()+"&order=date.desc&limit=1",{headers:sbHdr()})
+    .then(function(r){ return r.ok?r.json():[]; })
+    .then(function(rows){
+      if(!rows||!rows.length) return null;
+      var c=calc(cloudRec(rows[0]));
+      return {value:c.carry,from:String(rows[0].date)};
+    },function(){ return null; });
+}
 function entryLoadToday(){
   var d=entryTodayISO();
   return fetch(SB.url+"/rest/v1/days?select=*&date=eq."+d,{headers:sbHdr()})
@@ -1869,6 +1878,13 @@ function entryLoadToday(){
     .then(function(rows){
       mem.records=[]; if(rows&&rows.length) mem.records.push(cloudRec(rows[0]));
       saveDB(); setDate(d); renderHistory(); update();
+      if(!(rows&&rows.length)) return entryPrevCarry().then(function(p){
+        if(!p) return;
+        var fp=$("f_prev");
+        if(fp && !String(fp.value||"").length){ fp.value=String(p.value); }
+        var h=$("prevHint"); if(h) h.textContent="تلقائي من رصيد مرحل يوم "+dmy(p.from);
+        update();
+      });
     },function(){ mem.records=[]; saveDB(); setDate(d); });
 }
 function entryTodayISO(){ return todayISO(); }
