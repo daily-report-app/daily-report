@@ -150,6 +150,12 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .thumb button{position:absolute;top:4px;left:4px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(23,34,43,.72);color:#fff;font-size:14px;line-height:26px;padding:0;cursor:pointer}
 .editflag{display:flex;gap:10px;align-items:flex-start;background:#FFF4E5;border:1px solid #F2C48B;color:#7A4A0B;border-radius:14px;padding:11px 13px;margin:0 0 12px;font-size:14px;line-height:1.6}
 .editflag span{font-size:17px}
+.calcrow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#F6F1F3;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5;color:#4A5A66}
+.calcrow b{color:#8C1D40;font-variant-numeric:tabular-nums;white-space:nowrap}
+.calcrow.warn{background:#FFF4E5;color:#7A4A0B}
+.calcrow.warn b{color:#B45309}
+.robox{background:#F6F1F3;border-color:#EADDE2}
+.robox b{color:#8C1D40;font-size:17px;font-variant-numeric:tabular-nums}
 .rov{min-height:100vh;background:#F4F5F7;padding:14px 14px 40px}
 .rov .band{background:#8C1D40;color:#fff;border-radius:16px;padding:16px;text-align:center;margin-bottom:12px}
 .rov .band h1{margin:0;font-size:18px;font-weight:700}
@@ -204,7 +210,11 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
       <div class="card">
         <h2>المبيعات</h2>
         <div class="grid">
-          <div class="field"><label for="f_cash">مبيع كاش</label><div class="box"><input id="f_cash" inputmode="decimal" autocomplete="off" placeholder="0"><span class="unit">ج.م</span></div></div>
+          <div class="field" style="grid-column:1/-1"><label for="f_sanad">اجمالي سندات القبض</label><div class="box"><input id="f_sanad" inputmode="decimal" autocomplete="off" placeholder="0"><span class="unit">ج.م</span></div></div>
+          <div class="field" style="grid-column:1/-1"><label>مبيع كاش (محسوب)</label><div class="box robox"><b id="cashCalc">—</b><span class="unit">ج.م</span></div></div>
+          <div class="field" style="grid-column:1/-1;margin-top:-6px">
+            <div class="calcrow"><span>مبيع كاش = اجمالي سندات القبض − (انستا باي + فودافون كاش + فيزا)</span></div>
+          </div>
           <div class="field"><label for="f_visa">مبيع فيزا</label><div class="box"><input id="f_visa" inputmode="decimal" autocomplete="off" placeholder="0"><span class="unit">ج.م</span></div></div>
           <div class="field"><label for="f_insta">انستا باي</label><div class="box"><input id="f_insta" inputmode="decimal" autocomplete="off" placeholder="0"><span class="unit">ج.م</span></div></div>
           <div class="field"><label for="f_vodafone">فودافون كاش</label><div class="box"><input id="f_vodafone" inputmode="decimal" autocomplete="off" placeholder="0"><span class="unit">ج.م</span></div></div>
@@ -307,7 +317,7 @@ var BRANCH="فرع احمد ماهر (حريمي)";
 try{document.getElementById("branchSub").textContent=BRANCH;}catch(e){}
 var MANAGER="مدير الفرع / كريم ابو عمر";
 var KEY="daily-report-v1";
-var NUMF=["prev","cash","visa","insta","vodafone","refund","expense","deposit"];
+var NUMF=["prev","cash","visa","insta","vodafone","sanad","refund","expense","deposit"];
 var WD=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 var $=function(id){return document.getElementById(id)};
 
@@ -427,12 +437,21 @@ function renderPhotos(){
   });
 }
 
+function cashFrom(v){
+  var san=(v&&v.sanad!=null)?String(v.sanad):"";
+  if(san==="") return "";
+  var c=num(san)-(num(v.visa)+num(v.insta)+num(v.vodafone));
+  return String(Math.round(c*100)/100);
+}
 function readForm(){
-  var v={}; NUMF.forEach(function(k){ v[k]=cleanNum($("f_"+k).value); }); v.notes=$("f_notes").value.trim();
+  var v={};
+  NUMF.forEach(function(k){ if(k==="cash") return; var el=$("f_"+k); v[k]=el?cleanNum(el.value):""; });
+  v.cash=cashFrom(v);
+  v.notes=$("f_notes").value.trim();
   return v;
 }
 function writeForm(v){
-  NUMF.forEach(function(k){ $("f_"+k).value=(v&&v[k]!=null)?String(v[k]):""; });
+  NUMF.forEach(function(k){ if(k==="cash") return; var el=$("f_"+k); if(el) el.value=(v&&v[k]!=null)?String(v[k]):""; });
   $("f_notes").value=(v&&v.notes)?v.notes:"";
 }
 function setDate(iso,keepValues){
@@ -512,6 +531,7 @@ function update(){
   $("fx1").textContent=g("cash")+" + "+g("visa")+" + "+g("insta")+" + "+g("vodafone")+" = "+fmt(c.sales);
   $("fx2").textContent=g("prev")+" + "+g("cash")+" = "+fmt(c.total);
   $("fx3").textContent=fmt(c.total)+" − "+g("refund")+" − "+g("expense")+" − "+g("deposit")+" = "+fmt(c.carry);
+  $("cashCalc").textContent = (v.cash==="")?"—":fmt(num(v.cash));
   var bar=$("actionbar");
   bar.style.display = curTab==="entry" ? "" : "none";
   main.style.paddingBottom = curTab==="entry" ? "186px" : "24px";
