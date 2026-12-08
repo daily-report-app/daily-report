@@ -898,8 +898,11 @@ function pullDays(){
 function cloudPhotos(date){
   if(!BACKEND||!BACKEND.pushDay) return Promise.resolve([]);
   var want=String(date);
-  return fetch(SB.url+"/rest/v1/photos?select=date,ts,name,path&date=eq."+encodeURIComponent(want)+"&order=ts",{headers:sbHdr()})
-    .then(function(r){ if(!r.ok) throw new Error("ph"+r.status); return r.json(); })
+  var get=function(){
+    return fetch(SB.url+"/rest/v1/photos?select=date,ts,name,path&date=eq."+encodeURIComponent(want)+"&order=ts",{headers:sbHdr()})
+      .then(function(r){ if(!r.ok) throw new Error("ph"+r.status); return r.json(); });
+  };
+  return get().catch(function(){ return new Promise(function(res,rej){ setTimeout(function(){ get().then(res,rej); },900); }); })
     .then(function(rows){
       /* a photo belongs to exactly one date: its own row date and its own folder must both equal that day */
       return (rows||[]).filter(function(x){
@@ -2280,5 +2283,14 @@ if(document.fonts && document.fonts.load){
 
 })();
 </script>
-<script>if(location.protocol==="https:"&&"serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script></body>
+<script>if(location.protocol==="https:"&&"serviceWorker" in navigator){
+addEventListener("load",function(){
+  navigator.serviceWorker.register("sw.js").then(function(r){ try{ r.update(); }catch(e){} }).catch(function(){});
+  var done=false;
+  navigator.serviceWorker.addEventListener("controllerchange",function(){
+    if(done) return; done=true;
+    try{ if(sessionStorage.getItem("dr-reloaded")==="1") return; sessionStorage.setItem("dr-reloaded","1"); }catch(e){ return; }
+    location.reload();
+  });
+})}</script></body>
 </html>
