@@ -138,7 +138,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .sheet img{width:100%;display:block;border:1px solid var(--line);border-radius:12px;background:#fff}
 .sheet .acts{display:flex;flex-direction:column;gap:9px;margin-top:12px}
 .sheet .tip{font-size:11.5px;color:var(--muted);text-align:center;line-height:1.6;margin-top:2px}
-.toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#17222B;color:#fff;font-size:13.5px;font-weight:700;padding:11px 18px;border-radius:12px;z-index:80;opacity:0;pointer-events:none;transition:.2s}
+.toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#17222B;color:#fff;font-size:13.5px;font-weight:700;padding:11px 18px;border-radius:12px;z-index:80;opacity:0;pointer-events:none;transition:.2s;width:max-content;max-width:calc(100% - 28px);line-height:1.5;text-align:center}
 .toast.on{opacity:1}
 .storenone{background:#FDECEC;color:#8C2F28;border:1px solid #F3C9C6;border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:12px;line-height:1.6}
 .gear{position:absolute;top:12px;left:14px;width:44px;height:44px;border:0;border-radius:12px;background:#F1F3F5;color:#5C6874;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:5;touch-action:manipulation}
@@ -1032,7 +1032,7 @@ function flushSync(){
   return chain.then(function(){
     syncing=false; updateSyncBadge();
     if(failed.length && !sbKey() && !keyHintShown){ keyHintShown=true;
-      try{ toastStay("اليوم محفوظ على الجهاز. عشان يرفع للسيرفر: الإعدادات ← مفتاح جهاز تاني ← الصق المفتاح.",9000); }catch(e){} }
+      try{ toastStay("اليوم محفوظ على الجهاز. عشان يرفع للسيرفر: الإعدادات ← مفتاح جهاز تاني ← الصق المفتاح.",6000); }catch(e){} }
     return {wired:true,sent:sent,failed:failed,pending:pendingSync().length};
   },function(e){ syncing=false; updateSyncBadge(); throw e; });
 }
