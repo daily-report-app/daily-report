@@ -952,10 +952,13 @@ function boot(){
   if(curTab==="entry"){ $("actionbar").style.display=""; }
   renderPhotos();
 }
+var booted=false;
+function bootOnce(){ if(booted) return; booted=true; try{ boot(); }catch(e){} }
 if(document.fonts && document.fonts.load){
   Promise.all([document.fonts.load("700 34px AppArabic"),document.fonts.load("400 20px AppArabic")])
-    .then(function(){ document.fonts.ready.then(boot); }).catch(boot);
-} else boot();
+    .then(function(){ document.fonts.ready.then(bootOnce); }).catch(bootOnce);
+  setTimeout(bootOnce,700);
+} else bootOnce();
 })();
 </script>
 <script>if(location.protocol==="https:"&&"serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script></body>
