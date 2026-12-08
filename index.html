@@ -488,6 +488,10 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <label class="flab" for="keyIn">مفتاح جهاز تاني</label>
       <input class="tin" id="keyIn" dir="ltr" autocomplete="off" placeholder="الصق المفتاح هنا">
       <div class="acts"><button class="btn ghost" id="btnKeySave" type="button">حفظ المفتاح</button></div>
+      <label class="flab">لينك مسؤول الفرع — تسجيل اليوم فقط</label>
+      <input class="tin" id="entLink" readonly dir="ltr" style="font-size:12px">
+      <div class="acts"><button class="btn" id="btnEntCopy" type="button">نسخ لينك المسؤول</button></div>
+      <p class="tip" id="entMsg">اللينك ده بيفتح تسجيل يوم النهارده بس: مفيش سجل ولا إعدادات ولا لينك إدارة، ومفيهوش مفتاحك. السيرفر نفسه بيرفض أي كتابة على يوم تاني من اللينك ده.</p>
     </div>
     <p class="tip" id="keyMsg"></p>
     <label class="flab">حالة الرفع</label>
@@ -776,6 +780,7 @@ function migMsg(n){
   return "تم رفع "+n+" أيام على السيرفر ✓ — صور الأيام دي هتترفع لوحدها بعدين";
 }
 function migrateDays(){
+  if(ENTRY) return Promise.resolve({skipped:true});
   var flag="dr-migrated";
   try{ if(localStorage.getItem(flag)) return Promise.resolve({skipped:true}); }catch(e){}
   var local=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; });
@@ -832,6 +837,7 @@ function uploadPhoto(ph){
 }
 var photoAgain=false;
 function flushPhotos(){
+  if(ENTRY) return Promise.resolve({entry:true});
   if(!BACKEND||!BACKEND.pushDay) return Promise.resolve({wired:false});
   if(photoBusy){ photoAgain=true; return Promise.resolve({busy:true}); }
   photoBusy=true;
@@ -878,6 +884,7 @@ function cloudRec(r){
           notes:String(r.notes||""), savedAt:Number(r.saved_at)||0};
 }
 function pullDays(){
+  if(ENTRY) return Promise.resolve({entry:true});
   if(!BACKEND||!BACKEND.pushDay) return Promise.resolve({wired:false});
   return fetch(SB.url+"/rest/v1/days?select=*&order=date",{headers:sbHdr()}).then(function(r){
     if(!r.ok) throw new Error("pull"+r.status);
@@ -989,7 +996,7 @@ function renderPhotos(){
       var u=URL.createObjectURL(it.blob); PURLS.push(u);
       var im=document.createElement("img"); im.src=u; im.alt="صورة تأكيد دفع";
       var b=document.createElement("button"); b.type="button"; b.textContent="✕"; b.title="حذف الصورة";
-      b.onclick=function(ev){ ev.stopPropagation(); pDel(it.id).then(function(){ renderPhotos(); toast("تم حذف الصورة"); }); };
+      b.onclick=function(ev){ ev.stopPropagation(); pDel(it.id).then(function(){ renderPhotos(); try{ renderAttach(); }catch(e){} toast("تم حذف الصورة"); }); };
       d.appendChild(im); d.appendChild(b); box.appendChild(d);
     });
     far.forEach(function(it){
@@ -1753,6 +1760,7 @@ $("btnKeyShow").onclick=function(){
     return sbEnsureKey().then(function(k){
       $("keyVal").value=k; $("keyLock").hidden=true; $("keyOpen").hidden=false;
       keyMsg("المفتاح ده هو اللي بيخلي أي جهاز يرفع. انسخه وحطه على الجهاز التاني.",true);
+      sbFetchEntryKey().then(function(ek){ if(ek&&$("entLink")) $("entLink").value=entryLink(ek); },function(){});
     }).catch(function(){ keyMsg("مش قادر أجيب المفتاح دلوقتي — اتأكد من النت وجرب تاني"); });
   }).catch(function(){ keyMsg("كلمة السر غلط"); });
 };
@@ -1795,6 +1803,71 @@ $("btnSaveNames").onclick=function(){
   try{ $("branchSub").textContent=BRANCH; }catch(e){}
   $("setSheet").hidden=true; toast("تم حفظ الأسماء ✓");
 };
+/* ===== مسؤول الفرع: لينك بيسجل يوم النهارده بس، ومفيش أي شاشة تانية ===== */
+var ENTRY=null;
+function entryKeyFromHash(){ var m=/^#e=(.+)$/.exec(location.hash||""); return m?decodeURIComponent(m[1]):null; }
+function sbFetchEntryKey(){
+  return fetch(SB.url+"/rest/v1/app_config?select=entry_key&id=eq.1",{headers:sbHdr()})
+    .then(function(r){ return r.ok?r.json():[]; })
+    .then(function(rows){ var k=rows&&rows[0]&&rows[0].entry_key; return k?String(k):null; });
+}
+function entryLink(k){
+  var base=location.origin+location.pathname.replace(/index\.html$/,"");
+  if(!/\/$/.test(base)) base=base.replace(/[^\/]*$/,"");
+  return base+"#e="+encodeURIComponent(k);
+}
+function entryPushDay(d){
+  var body={p_key:ENTRY.key,p_payload:{prev:d.prev,cash:d.cash,visa:d.visa,insta:d.insta,vodafone:d.vodafone,
+    sanad:d.sanad,refund:d.refund,expense:d.expense,deposit:d.deposit,notes:d.notes}};
+  return fetch(SB.url+"/rest/v1/rpc/entry_upsert_day",{method:"POST",
+    headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify(body)})
+    .then(function(r){ return r.text().then(function(t){
+      if(!r.ok) throw new Error("entry"+r.status);
+      var o=null; try{ o=JSON.parse(t); }catch(e){}
+      if(!o||!o.date) throw new Error("entry-empty");
+      return o;
+    }); });
+}
+function entryLoadToday(){
+  var d=entryTodayISO();
+  return fetch(SB.url+"/rest/v1/days?select=*&date=eq."+d,{headers:sbHdr()})
+    .then(function(r){ return r.ok?r.json():[]; })
+    .then(function(rows){
+      mem.records=[]; if(rows&&rows.length) mem.records.push(cloudRec(rows[0]));
+      saveDB(); setDate(d); renderHistory(); update();
+    },function(){ mem.records=[]; saveDB(); setDate(d); });
+}
+function entryTodayISO(){ return todayISO(); }
+function entryMode(key){
+  ENTRY={key:key||""};
+  ["btnSettings","btnSync","tabHistory","tabAttach","dayPrev","dayNext","photoCard","btnMonth","btnAllLink","btnNewDay","btnLink"].forEach(function(id){
+    var e=$(id); if(e) e.style.display="none";
+  });
+  var seg=document.querySelector(".seg"); if(seg) seg.style.display="none";
+  var dt=$("dateBtn"); if(dt) dt.onclick=null;
+  var hint=$("dateHint"); if(hint) hint.textContent="اللينك ده بيسجل يوم النهارده بس — التاريخ مش بيتغير.";
+  document.title="تسجيل يوم — مسؤول الفرع";
+  var sub=$("branchSub"); if(sub) sub.textContent=(sub.textContent||"")+" — تسجيل اليوم";
+  var bl=$("btnSaveLabel"); if(bl) bl.textContent="حفظ اليوم";
+  BACKEND={pushDay:entryPushDay,fetchKey:sbFetchKey};
+  UNLOCKED[entryTodayISO()]=1;
+  loadDB();
+  tab("entry");
+  if(!ENTRY.key){
+    var b=$("btnSave"); if(b){ b.disabled=true; b.textContent="اللينك ناقص"; }
+    toastStay("اللينك ناقص — اطلب لينك مسؤول الفرع من صاحب المحل",8000);
+    return;
+  }
+  entryLoadToday();
+}
+$("btnEntCopy").onclick=function(){
+  var v=($("entLink")||{}).value||"";
+  if(!v){ $("entMsg").textContent="افتح المفتاح الأول عشان اللينك يظهر"; return; }
+  var done=function(){ $("entMsg").textContent="اتنسخ ✓"; };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done,function(){ done(); });
+  else done();
+};
+
 /* ---------- change password ---------- */
 function cpOpen(){
   $("cpErr").textContent=""; $("cpOld").value=""; $("cpNew1").value=""; $("cpNew2").value=""; $("cpRec").value="";
@@ -2281,7 +2354,7 @@ $("photoInput").onchange=function(){
   var inp=this, f=inp.files?Array.prototype.slice.call(inp.files):[];
   inp.value="";
   if(!f.length) return;
-  pAdd(st.date,f).then(function(){ renderPhotos(); toast("تمت إضافة الصورة"); setTimeout(function(){ flushPhotos(); },80); }).catch(function(){ toast("مش قادر أحفظ الصورة على الجهاز") });
+  pAdd(st.date,f).then(function(){ renderPhotos(); try{ renderAttach(); }catch(e){} toast("تمت إضافة الصورة"); setTimeout(function(){ flushPhotos(); },80); }).catch(function(){ toast("مش قادر أحفظ الصورة على الجهاز") });
 };
 
 function save(){
@@ -2301,6 +2374,7 @@ function save(){
 }
 
 function boot(){
+  if(/^#e(=|$)/i.test(location.hash||"")){ entryMode(entryKeyFromHash()||""); return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
   if(/^#(l|v)=/.test(location.hash||"")){
