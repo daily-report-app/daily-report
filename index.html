@@ -518,6 +518,13 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <label class="flab" for="keyIn">مفتاح جهاز تاني</label>
       <input class="tin" id="keyIn" dir="ltr" autocomplete="off" placeholder="الصق المفتاح هنا">
       <div class="acts"><button class="btn ghost" id="btnKeySave" type="button">حفظ المفتاح</button></div>
+      <label class="flab">كود رابط الإدارة</label>
+      <div>
+        <p class="tip">كود من 4 لـ 8 أرقام. رابط الإدارة (#m) هيطلبه قبل ما يعرض أي أرقام، والتحقق منه على السيرفر.</p>
+        <input class="tin" id="mgCode" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="كود من 4 لـ 8 أرقام">
+        <div class="acts"><button class="btn" id="btnMgSave" type="button">حفظ كود الإدارة</button></div>
+        <p class="tip" id="mgMsg" style="margin:8px 0 0"></p>
+      </div>
       <label class="flab">اللينكات</label>
       <div class="lnkrow"><b>الرئيسي</b><button class="btn ghost" id="cpMain" type="button">نسخ</button></div>
       <input class="tin lnkin" id="lnkMain" readonly dir="ltr">
@@ -1725,20 +1732,63 @@ function permLink(){
   return location.origin+path+"#m";
 }
 /* ===== permanent management link: #m reads the days from the server, read-only ===== */
+/* the code is checked on the server: without it the server returns no days at all */
+function mgGet(){ try{ return localStorage.getItem("dr-mg")||""; }catch(e){ return ""; } }
+function mgStore(v){ try{ if(v) localStorage.setItem("dr-mg",v); else localStorage.removeItem("dr-mg"); }catch(e){} }
+function mgRows(rows){
+  return (rows||[]).map(function(r){
+    return {date:String(r.date),prev:num(r.prev),sanad:num(r.sanad),cash:num(r.cash),visa:num(r.visa),
+            insta:num(r.insta),vodafone:num(r.vodafone),refund:num(r.refund),expense:num(r.expense),
+            deposit:num(r.deposit),notes:String(r.notes||""),savedAt:Number(r.saved_at)||0};
+  });
+}
+function mgFetch(code){
+  return fetch(SB.url+"/rest/v1/rpc/m_days",{method:"POST",headers:sbHdr({"Content-Type":"application/json"}),
+    body:JSON.stringify({p_code:String(code||"")})}).then(function(r){
+      return r.text().then(function(t){
+        if(r.ok){ var a=null; try{ a=JSON.parse(t); }catch(e){} if(a) return a; }
+        if(t.indexOf("28000")>=0) throw new Error("badcode");
+        throw new Error("x"+r.status);
+      });
+    });
+}
+function mgPaint(rows){
+  var host=$("roView");
+  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+  host.hidden=false; document.title="تقرير الأيام";
+  showList(rows||[]);
+}
+function mgGate(host,msg){
+  host.hidden=false;
+  host.innerHTML='<div class="band"><h1>تقرير المبيعات وحركة الصندوق</h1><p>'+BRANCH+'</p></div>'+
+    '<div class="card2"><h2>كود الإدارة</h2>'+
+    '<p class="tip" style="margin:0 0 8px">اكتب كود الإدارة اللي صاحب المحل حدده في الإعدادات.</p>'+
+    '<input class="tin" id="mgIn" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="الكود">'+
+    '<div class="acts"><button class="btn" id="mgGo" type="button">دخول</button></div>'+
+    '<p class="tip" id="mgErr" style="color:#B3123E;margin:8px 0 0">'+(msg||"")+'</p></div>';
+  var go=function(){
+    var v=String(($("mgIn")||{}).value||"").replace(/\D/g,"");
+    if(!v){ $("mgErr").textContent="اكتب الكود"; return; }
+    $("mgErr").textContent="بتأكد…";
+    mgFetch(v).then(function(rows){ mgStore(v); mgPaint(mgRows(rows)); },
+      function(e){ $("mgErr").textContent=(String(e&&e.message)==="badcode")?"الكود غلط":"مش قادر أوصل للسيرفر — جرّب تاني"; });
+  };
+  $("mgGo").onclick=go;
+  if($("mgIn")) $("mgIn").onkeydown=function(e){ if(e.key==="Enter") go(); };
+  try{ $("mgIn").focus(); }catch(e){}
+}
 function managementMode(){
   var host=$("roView");
   document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
   host.hidden=false; document.title="تقرير الأيام";
   host.innerHTML='<div class="band"><h1>تقرير المبيعات وحركة الصندوق</h1><p>'+BRANCH+'</p></div>'+
     '<div class="card2"><div class="ro">بجيب الأيام من السيرفر…</div></div>';
-  var paint=function(){ showList(mem.records); };
-  var fail=function(){
-    if(mem.records && mem.records.length) return paint();
+  var code=mgGet();
+  if(!code){ mgGate(host); return; }
+  mgFetch(code).then(function(rows){ mgPaint(mgRows(rows)); },function(e){
+    if(String(e&&e.message)==="badcode"){ mgStore(""); mgGate(host,"الكود اتغير. اكتب الكود الجديد."); return; }
     host.innerHTML='<div class="bad"><b>مش قادر أجيب الأيام دلوقتي</b><p>افتح اللينك تاني بعد شوية، أو اطلب من الفرع يبعته من جديد.</p></div>';
-  };
-  try{ loadDB(); }catch(e){}
-  var go=(typeof pullDays==="function")?pullDays():Promise.reject();
-  go.then(paint, fail).catch(fail);
+  });
 }
 /* one-time purge of local photo copies: clears photos only, never a day or its numbers.
    Hard guard: only copies created BEFORE the purge build went live are ever deleted, so a
@@ -1872,6 +1922,24 @@ $("btnKeySave").onclick=function(){
     sbSetKey(prev);
     keyMsg("المفتاح ده مش مظبوط — رجّعت المفتاح اللي كان شغال");
   });
+};
+function mgMsg(t,ok){ var m=$("mgMsg"); if(!m) return; m.textContent=t||""; m.style.color=ok?"#1E7B4F":"#B3123E"; }
+$("btnMgSave").onclick=function(){
+  var v=String(($("mgCode")||{}).value||"").replace(/\D/g,"");
+  if(!/^[0-9]{4,8}$/.test(v)){ mgMsg("الكود لازم من 4 لـ 8 أرقام"); return; }
+  var k=sbKey();
+  if(!k){ mgMsg("الجهاز ده مش محفوظ عليه المفتاح — لازم تحط المفتاح الأول."); return; }
+  mgMsg("بيتحفظ…");
+  fetch(SB.url+"/rest/v1/rpc/set_mgmt_code",{method:"POST",headers:sbHdr({"Content-Type":"application/json"}),
+    body:JSON.stringify({p_key:k,p_code:v})}).then(function(r){
+      if(r.ok) return r.json();
+      if(r.status===400) throw new Error("digits");
+      throw new Error("x"+r.status);
+    }).then(function(){
+      $("mgCode").value=""; mgMsg("اتحفظ ✓ رابط الإدارة هيطلب الكود ده.",true);
+    }).catch(function(e){
+      mgMsg(String(e&&e.message)==="digits"?"الكود لازم من 4 لـ 8 أرقام":"مش قادر أحفظ الكود — اتأكد من النت وجرب تاني");
+    });
 };
 $("setClose").onclick=function(){ $("setSheet").hidden=true; };
 $("btnDelDay").onclick=function(){ $("setSheet").hidden=true; openDelSheet(); };
