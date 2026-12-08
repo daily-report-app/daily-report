@@ -495,6 +495,12 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <input type="text" id="recIn" placeholder="كود الاستعادة" inputmode="numeric">
       <button class="btn" id="recGo" type="button">تحقق</button>
     </div>
+    <div id="ecBox" hidden>
+      <input type="password" id="ecIn" placeholder="كود تعديل يوم محفوظ" autocomplete="off">
+      <input type="password" id="ecIn2" placeholder="كرر الكود" autocomplete="off" hidden>
+      <button class="btn" id="ecGo" type="button">فتح</button>
+      <button class="btn ghost" id="ecCancel" type="button">إلغاء</button>
+    </div>
     <p class="err" id="lockErr"></p>
     <button class="btn ghost" id="lockCancel" type="button">إلغاء</button>
   </div>
@@ -826,6 +832,7 @@ function sbSetKey(k){ try{ if(k) localStorage.setItem(SB.wk,k); else localStorag
 function sbHdr(extra){
   var h={"apikey":SB.key,"Authorization":"Bearer "+SB.key};
   var k=sbKey(); if(k) h["x-write-key"]=k;
+  if(EDIT_CODE) h["x-edit-code"]=EDIT_CODE;
   if(extra) for(var x in extra) h[x]=extra[x];
   return h;
 }
@@ -845,14 +852,19 @@ function dayRow(d){
           expense:num(d.expense),deposit:num(d.deposit),notes:String(d.notes||""),saved_at:d.savedAt||0};
 }
 /* one day up. Resolves only when the server confirms the row it stored; anything else is a failure. */
-function pushDay(d){
+function pushDay(d,retried){
   return sbEnsureKey().then(function(){
     return fetch(SB.url+"/rest/v1/days?on_conflict=date",{method:"POST",
       headers:sbHdr({"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=representation"}),
       body:JSON.stringify([dayRow(d)])});
   }).then(function(r){
     return r.text().then(function(t){
-      if(!r.ok) throw new Error("push"+r.status);
+      if(!r.ok){
+        if(!retried && t.indexOf("day_frozen")>=0){
+          return askEditCode().then(function(){ return pushDay(d,true); });
+        }
+        throw new Error("push"+r.status);
+      }
       var a=null; try{ a=JSON.parse(t); }catch(e){}
       if(!a||!a.length||a[0].date!==d.date) throw new Error("refused");
       return a[0];
@@ -1631,6 +1643,59 @@ function setPassword(pw,recovery){
   });
 }
 function checkPassword(pw){ return aGet().then(function(a){ if(!a) return false; return derive(pw,a.salt,a.iter).then(function(h){ return h===a.hash; }); }).catch(function(){return false}); }
+/* ===== كود تعديل يوم محفوظ: السيرفر هو اللي بيقفل اليوم وهو اللي بيتحقق من الكود ===== */
+var EDIT_CODE="", EC_OPEN=false, EC_RESOLVE=null;
+function ecMsg(t,ok){ var e=$("lockErr"); if(e){ e.textContent=t||""; e.style.color=ok?"#1E7B4F":""; } }
+function ecState(){ return fetch(SB.url+"/rest/v1/rpc/edit_code_state",{method:"POST",
+  headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},body:"{}"})
+  .then(function(r){ return r.json(); }).then(function(o){ return !!(o&&o.set); }).catch(function(){ return true; }); }
+function ecCheck(code){ return fetch(SB.url+"/rest/v1/rpc/edit_code_check",{method:"POST",
+  headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_code:String(code||"")})})
+  .then(function(r){ return r.json(); }).then(function(v){ return v===true; }).catch(function(){ return false; }); }
+function ecSet(code){ return fetch(SB.url+"/rest/v1/rpc/set_edit_code",{method:"POST",
+  headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify({p_key:sbKey()||"",p_code:String(code||"")})})
+  .then(function(r){ if(!r.ok) throw new Error("ecset"+r.status); return r.json(); }); }
+function ecClose(){ EC_OPEN=false; var m=$("lockModal"); if(m) m.hidden=true; var b=$("ecBox"); if(b) b.hidden=true;
+  if($("ecIn")) $("ecIn").value=""; if($("ecIn2")) $("ecIn2").value=""; ecMsg(""); }
+function askEditCode(){
+  return new Promise(function(resolve,reject){
+    if(EC_OPEN){ reject(new Error("busy")); return; }
+    EC_OPEN=true; EC_RESOLVE={ok:resolve,no:reject};
+    ecState().then(function(has){
+      var canSet=!!sbKey();
+      var showSet=!has&&canSet;
+      $("lockTitle").textContent=has?"اليوم ده محفوظ — محتاج كود التعديل":(canSet?"أول مرة: اعمل كود لتعديل يوم محفوظ":"اليوم ده محفوظ — محتاج كود التعديل من صاحب المحل");
+      $("lockSub").textContent=has?"اليوم ده اتقفل بعد الحفظ. اكتب كود التعديل عشان يتفتح وتعدّله."
+        :(canSet?"الكود ده بيتحفظ على السيرفر ومحتاجينه أي مرة نعدّل يوم محفوظ. متكتبهوش لحد."
+        :"مفيش كود تعديل متظبط لسه. صاحب المحل بيعمله من تطبيقه على موبايله.");
+      ["lockSet","lockAsk","lockRec","lockReset","lockCancel"].forEach(function(id){ var e=$(id); if(e) e.hidden=true; });
+      $("ecBox").hidden=false;
+      $("ecBox").setAttribute("data-set",showSet?"1":"0");
+      $("ecIn").value=""; $("ecIn2").value="";
+      $("ecIn").hidden=!(showSet||has); $("ecIn2").hidden=!showSet;
+      $("ecGo").hidden=!(showSet||has);
+      $("ecGo").textContent=showSet?"حفظ الكود":"فتح";
+      $("lockModal").hidden=false;
+      try{ if(!$("ecIn").hidden) $("ecIn").focus(); }catch(e){}
+    },function(){ reject(new Error("state")); });
+  });
+}
+$("ecCancel").onclick=function(){ var r=EC_RESOLVE; EC_RESOLVE=null; ecClose(); if(r) r.no(new Error("cancelled")); };
+$("ecGo").onclick=function(){
+  var v=String($("ecIn").value||"").trim();
+  var isSet=$("ecBox").getAttribute("data-set")==="1";
+  if(v.length<4){ ecMsg("الكود 4 حروف أو أرقام على الأقل"); return; }
+  if(isSet){
+    if(v!==String($("ecIn2").value||"")){ ecMsg("الكودين مش زي بعض"); return; }
+    ecSet(v).then(function(){ EDIT_CODE=v; var r=EC_RESOLVE; EC_RESOLVE=null; ecClose(); if(r) r.ok(); },
+      function(){ ecMsg("مش قادر أحفظ الكود — جرّب تاني"); });
+    return;
+  }
+  ecCheck(v).then(function(ok){
+    if(!ok){ ecMsg("الكود غلط"); return; }
+    EDIT_CODE=v; var r=EC_RESOLVE; EC_RESOLVE=null; ecClose(); if(r) r.ok();
+  });
+};
 function checkRecovery(code){ var c=String(code||"").replace(/\D/g,""); return aGet().then(function(a){ if(!a||!a.rhash) return false; return derive(c,a.rsalt,a.iter).then(function(h){ return h===a.rhash; }); }).catch(function(){return false}); }
 function needsAuth(rec){ return !!(rec && rec.savedAt && (Date.now()-rec.savedAt>GRACE) && !UNLOCKED[rec.date]); }
 function lockForm(on){
@@ -2053,13 +2118,18 @@ function entryLink(k){
   var base=shortBase();
   return base+"#e="+encodeURIComponent(k);
 }
-function entryPushDay(d){
+function entryPushDay(d,retried){
   var body={p_key:ENTRY.key,p_date:entryTodayISO(),p_payload:{branch:BRANCH,prev:d.prev,cash:d.cash,visa:d.visa,insta:d.insta,vodafone:d.vodafone,
     sanad:d.sanad,refund:d.refund,expense:d.expense,deposit:d.deposit,notes:d.notes}};
   return fetch(SB.url+"/rest/v1/rpc/entry_upsert_day_at",{method:"POST",
     headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify(body)})
     .then(function(r){ return r.text().then(function(t){
-      if(!r.ok) throw new Error("entry"+r.status);
+      if(!r.ok){
+        if(!retried && t.indexOf("day_frozen")>=0){
+          return askEditCode().then(function(){ return entryPushDay(d,true); });
+        }
+        throw new Error("entry"+r.status);
+      }
       var o=null; try{ o=JSON.parse(t); }catch(e){}
       if(!o||!o.date) throw new Error("entry-empty");
       return o;
@@ -2142,6 +2212,7 @@ function entryMode(key){
 /* ===== supervisor photos: today only, through the entry key ===== */
 function entHdr(extra){
   var h={"apikey":SB.key,"Authorization":"Bearer "+SB.key,"x-entry-key":ENTRY.key||""};
+  if(EDIT_CODE) h["x-edit-code"]=EDIT_CODE;
   if(extra) for(var k in extra) h[k]=extra[k];
   return h;
 }
