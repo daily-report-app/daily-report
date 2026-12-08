@@ -2060,7 +2060,7 @@ function entPhotoSetup(){
     '<input type="file" id="entPhotoInput" accept="image/*" capture="environment" multiple hidden>'+
     '</div>');
   $("entAddPhoto").onclick=function(){ $("entPhotoInput").click(); };
-  $("entPhotoInput").onchange=function(){ var f=this.files; this.value=""; entAddFiles(f); };
+  $("entPhotoInput").onchange=function(){ var f=Array.prototype.slice.call(this.files||[]); this.value=""; entAddFiles(f); };
 }
 function entRender(){
   var box=$("entThumbs"); if(!box) return;
