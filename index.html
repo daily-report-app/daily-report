@@ -848,8 +848,8 @@ function makeRecovery(){ var a=new Uint32Array(2); crypto.getRandomValues(a);
   return n.slice(0,4)+"-"+n.slice(4,8)+"-"+n.slice(8,12);
 }
 function setPassword(pw,recovery){
-  var s=newSalt(),rs=newSalt();
-  return Promise.all([derive(pw,s,120000),derive(recovery,rs,120000)]).then(function(h){
+  var s=newSalt(),rs=newSalt(),rc=String(recovery||"").replace(/\D/g,"");
+  return Promise.all([derive(pw,s,120000),derive(rc,rs,120000)]).then(function(h){
     var o={salt:s,iter:120000,hash:h[0],rsalt:rs,rhash:h[1],ts:Date.now()};
     return aSet(o).then(function(){ return o; });
   });
