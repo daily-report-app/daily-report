@@ -1765,8 +1765,12 @@ function permLink(){
 }
 /* ===== permanent management link: #m reads the days from the server, read-only ===== */
 /* the code is checked on the server: without it the server returns no days at all */
-function mgGet(){ try{ return localStorage.getItem("dr-mg")||""; }catch(e){ return ""; } }
-function mgStore(v){ try{ if(v) localStorage.setItem("dr-mg",v); else localStorage.removeItem("dr-mg"); }catch(e){} }
+/* the code is never saved on the device: it lives in memory for this page view only, so every
+   open, reload, new tab or return to the tab asks for it again */
+var MG_CODE="", MG_ACTIVE=false;
+function mgGet(){ return MG_CODE; }
+function mgStore(v){ MG_CODE=String(v||""); }
+try{ localStorage.removeItem("dr-mg"); }catch(e){}
 function mgRows(rows){
   return (rows||[]).map(function(r){
     return {date:String(r.date),prev:num(r.prev),sanad:num(r.sanad),cash:num(r.cash),visa:num(r.visa),
@@ -1810,6 +1814,7 @@ function mgGate(host,msg){
   try{ $("mgIn").focus(); }catch(e){}
 }
 function managementMode(){
+  MG_ACTIVE=true;
   var host=$("roView");
   document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
   host.hidden=false; document.title="تقرير الأيام";
@@ -1822,6 +1827,18 @@ function managementMode(){
     host.innerHTML='<div class="bad"><b>مش قادر أجيب الأيام دلوقتي</b><p>افتح اللينك تاني بعد شوية، أو اطلب من الفرع يبعته من جديد.</p></div>';
   });
 }
+/* leaving the management view (reload, new tab, switching away and back, back/forward)
+   throws the code away, so it is asked for again every single time */
+function mgReGate(){
+  MG_CODE="";
+  if(!MG_ACTIVE) return;
+  if(!/^#m$/i.test(location.hash||"")) return;
+  managementMode();
+}
+document.addEventListener("pagehide",function(){ MG_CODE=""; });
+document.addEventListener("pageshow",function(e){ if(e&&e.persisted) mgReGate(); });
+document.addEventListener("visibilitychange",function(){ if(document.hidden){ MG_CODE=""; } else { mgReGate(); } });
+
 /* one-time purge of local photo copies: clears photos only, never a day or its numbers.
    Hard guard: only copies created BEFORE the purge build went live are ever deleted, so a
    stuck "done" flag can never touch a photo added after that moment. */
