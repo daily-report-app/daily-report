@@ -546,7 +546,16 @@ main{padding:14px 14px 190px;background:var(--bg)}
     <p class="tip">الرابط فيه كل الأيام متشفّرة جواه، وبيفتح للعرض بس — محدش يقدر يعدّل منه.</p>
   </div>
 </div>
-<style id="syncbadgecss">.syncbadge{position:fixed;inset-inline-start:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:60;background:#fff;color:#271614;border:1.5px solid #EE438B;border-radius:999px;padding:6px 12px;font:600 12.5px/1 AppArabic,system-ui,sans-serif;box-shadow:0 6px 18px rgba(39,22,20,.14)}</style>
+<style id="syncbadgecss">.rophotos{position:fixed;inset:0;background:rgba(39,22,20,.55);z-index:90;display:flex;align-items:flex-end;justify-content:center}
+.rophotos[hidden]{display:none}
+.ropp{background:#fff;width:100%;max-width:540px;border-radius:18px 18px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));max-height:86vh;overflow:auto}
+.roph{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font:700 16px/1.2 AppArabic,system-ui,sans-serif;color:#271614}
+.roph button{border:0;background:#F1F3F5;border-radius:10px;width:34px;height:34px;font-size:15px;color:#271614}
+.ropg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ropg a{display:block}
+.ropg img{width:100%;height:100px;object-fit:cover;border-radius:10px;border:1px solid #E7DDE1;display:block}
+.ropempty{color:#5A6B78;font-size:13.5px;margin:6px 0 0}
+.syncbadge{position:fixed;inset-inline-start:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:60;background:#fff;color:#271614;border:1.5px solid #EE438B;border-radius:999px;padding:6px 12px;font:600 12.5px/1 AppArabic,system-ui,sans-serif;box-shadow:0 6px 18px rgba(39,22,20,.14)}</style>
 <div class="toast" id="toast"></div>
 <script>
 (function(){
@@ -1775,6 +1784,7 @@ function roDayHtml(rec,withBack){
   html+='<div class="foot">'+roBoss()+'</div></div>';
   html+='<div class="robtns">'+
         (withBack?'<button class="btn ghost" id="roBack" type="button">‹ رجوع لكل الأيام</button>':'')+
+        '<button class="btn ghost" id="roPhotos" type="button">مرفقات</button>'+
         '<button class="btn" id="roDl" type="button">تحميل التقرير</button></div>';
   return html;
 }
@@ -1803,19 +1813,65 @@ function showList(recs){
   });
   window.scrollTo(0,0);
 }
+/* one file per day: the table, then that day's photos under it */
+function dayFileCanvas(rec,imgs){
+  var base=reportCanvas(rec,2,[],roBrand(),roBoss());
+  var W=base.width;
+  var pad=Math.round(W*0.04);
+  var items=[];
+  (imgs||[]).forEach(function(im){
+    var w=W-2*pad;
+    var h=Math.round(im.naturalHeight*(w/im.naturalWidth));
+    items.push({im:im,w:w,h:h});
+  });
+  var capH=items.length?Math.round(W*0.075):0;
+  var gap=Math.round(W*0.03);
+  var extra=items.length?(gap+capH+items.reduce(function(a,x){ return a+x.h+gap; },0)+gap):0;
+  if(!items.length) return base;
+  var cv=document.createElement("canvas");
+  cv.width=W; cv.height=base.height+extra;
+  var c=cv.getContext("2d");
+  c.fillStyle="#fff"; c.fillRect(0,0,cv.width,cv.height);
+  c.drawImage(base,0,0);
+  var y=base.height+gap;
+  c.fillStyle="#271614"; c.textAlign="right"; c.direction="rtl";
+  c.font="700 "+Math.round(W*0.032)+"px "+F;
+  c.fillText("مرفقات اليوم — "+items.length+(items.length===1?" صورة":" صور"),W-pad,y+capH*0.55);
+  y+=capH;
+  items.forEach(function(it){
+    c.strokeStyle="#E7DDE1"; c.lineWidth=2;
+    c.drawImage(it.im,pad,y,it.w,it.h);
+    c.strokeRect(pad,y,it.w,it.h);
+    y+=it.h+gap;
+  });
+  return cv;
+}
 function downloadDay(rec){
-  try{
-    var cv=reportCanvas(rec,2,[],roBrand(),roBoss());
+  var base="تقرير-"+dmy(rec.date).replace(/\//g,"-");
+  var getP=(typeof cloudPhotos==="function")?cloudPhotos(rec.date):Promise.resolve([]);
+  getP.then(function(list){
+    var urls=(list||[]).slice(0,12).map(function(p){ return p.url; });
+    return Promise.all(urls.map(function(u){
+      return new Promise(function(res){
+        var im=new Image(); im.crossOrigin="anonymous";
+        im.onload=function(){ res(im); };
+        im.onerror=function(){ res(null); };
+        im.src=u;
+      });
+    }));
+  }).then(function(imgs){
+    imgs=(imgs||[]).filter(Boolean);
+    var cv=dayFileCanvas(rec,imgs);
     cv.toBlob(function(b){
       if(!b){ toast("مش قادر أعمل الملف"); return; }
       var url=URL.createObjectURL(b);
       var a=document.createElement("a");
-      a.href=url; a.download="تقرير-"+dmy(rec.date).replace(/\//g,"-")+".png";
+      a.href=url; a.download=base+(imgs.length?"-مع-المرفقات":"")+".png";
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      setTimeout(function(){ URL.revokeObjectURL(url); },6000);
-      toast("تم تحميل التقرير ✓");
+      setTimeout(function(){ URL.revokeObjectURL(url); },8000);
+      toast(imgs.length?("تم تحميل التقرير مع "+imgs.length+" مرفق ✓"):"تم تحميل التقرير ✓");
     },"image/png");
-  }catch(e){ toast("مش قادر أعمل الملف"); }
+  }).catch(function(){ toast("مش قادر أعمل الملف"); });
 }
 function showListDay(rec,list){
   var host=$("roView");
@@ -1824,7 +1880,41 @@ function showListDay(rec,list){
   if(back) back.onclick=function(){ showList(list); };
   var dl=$("roDl");
   if(dl) dl.onclick=function(){ downloadDay(rec); };
+  var ph=$("roPhotos");
+  if(ph) ph.onclick=function(){ showDayPhotos(rec); };
   window.scrollTo(0,0);
+}
+/* the day's photos inside the viewer, before downloading anything */
+function showDayPhotos(rec){
+  var host=document.getElementById("roPhotosBox");
+  if(!host){
+    host=document.createElement("div"); host.id="roPhotosBox"; host.className="rophotos"; host.hidden=true;
+    document.body.appendChild(host);
+  }
+  host.hidden=false;
+  host.innerHTML='<div class="ropp"><div class="roph"><b>مرفقات '+dmy(rec.date)+'</b>'+
+    '<button type="button" id="roPClose" aria-label="قفل">✕</button></div>'+
+    '<div class="ropg" id="roPG"><span class="ropempty">بجيب الصور…</span></div>'+
+    '<p class="ropempty" id="roPNote" hidden>اليوم ده مفيش ليه مرفقات.</p></div>';
+  document.getElementById("roPClose").onclick=function(){ host.hidden=true; host.innerHTML=""; };
+  host.onclick=function(ev){ if(ev.target===host){ host.hidden=true; host.innerHTML=""; } };
+  var getP=(typeof cloudPhotos==="function")?cloudPhotos(rec.date):Promise.resolve([]);
+  getP.then(function(list){
+    var g=document.getElementById("roPG"); if(!g) return;
+    if(!list||!list.length){
+      g.innerHTML=""; var n=document.getElementById("roPNote"); if(n) n.hidden=false;
+      return;
+    }
+    g.innerHTML="";
+    list.forEach(function(ph){
+      var a=document.createElement("a");
+      a.href=ph.url; a.target="_blank"; a.rel="noopener";
+      var im=document.createElement("img"); im.src=ph.url; im.alt="مرفق "+dmy(rec.date); im.loading="lazy";
+      a.appendChild(im); g.appendChild(a);
+    });
+  }).catch(function(){
+    var g=document.getElementById("roPG"); if(g) g.innerHTML='<span class="ropempty">مش قادر أجيب الصور دلوقتي.</span>';
+  });
 }
 $("btnAllLink").onclick=function(){
   if(!mem.records.length){ toast("مفيش أيام محفوظة لسه"); return; }
