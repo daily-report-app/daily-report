@@ -972,7 +972,7 @@ function cloudPhotos(date){
     return fetch(SB.url+"/rest/v1/photos?select=date,ts,name,path&date=eq."+encodeURIComponent(want)+"&order=ts",{headers:sbHdr()})
       .then(function(r){ if(!r.ok) throw new Error("ph"+r.status); return r.json(); });
   };
-  return get().catch(function(){ return new Promise(function(res,rej){ setTimeout(function(){ get().then(res,rej); },900); }); })
+  return get().catch(function(){ if(navigator.onLine===false) throw new Error("offline"); return new Promise(function(res,rej){ setTimeout(function(){ get().then(res,rej); },900); }); })
     .then(function(rows){
       /* a photo belongs to exactly one date: its own row date and its own folder must both equal that day */
       return (rows||[]).filter(function(x){
