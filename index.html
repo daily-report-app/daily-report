@@ -398,11 +398,6 @@ main{padding:14px 14px 190px;background:var(--bg)}
         <textarea id="f_notes" rows="2" placeholder="أي ملاحظة على اليوم (اختياري)"></textarea>
       </div>
 
-      <div class="card" style="padding:12px 14px">
-        <h2 style="margin:0 0 8px">تحميل تقرير اليوم</h2>
-        <button class="btn ghost" id="btnDl" type="button">⤓ تحميل (اكسيل / PDF / صورة) + المرفقات</button>
-        <p class="hint" style="margin:8px 0 0">الجدول بيتحمّل في ملف لوحده، والمرفقات في ملف تاني — بضغطة واحدة.</p>
-      </div>
 
       <div class="card" id="photoCard">
         <h2>صور تأكيد الدفع <span class="hint" id="photoCount"></span></h2>
@@ -2090,7 +2085,7 @@ function entryLoadToday(){
 function entryTodayISO(){ return todayISO(); }
 function entryMode(key){
   ENTRY={key:key||""};
-  ["btnSettings","btnSync","tabHistory","tabAttach","dayPrev","dayNext","photoCard","btnMonth","btnAllLink","btnNewDay","btnLink","btnDl"].forEach(function(id){
+  ["btnSettings","btnSync","tabHistory","tabAttach","dayPrev","dayNext","photoCard","btnMonth","btnAllLink","btnNewDay","btnLink"].forEach(function(id){
     var e=$(id); if(e) e.style.display="none";
   });
   var seg=document.querySelector(".seg"); if(seg) seg.style.display="none";
@@ -2582,15 +2577,6 @@ function runDayFile(rec,fmt){
   });
 }
 function downloadDay(rec){ showDlChoice(rec); }
-/* download control on الرئيسي: same panel, for the day on screen */
-(function(){
-  var b=document.getElementById("btnDl"); if(!b) return;
-  b.onclick=function(){
-    var rec=recFor(st.date);
-    if(!rec){ toast("مفيش تقرير محفوظ لليوم ده — احفظه الأول وبعدين نزّله"); return; }
-    downloadDay(rec);
-  };
-})();
 function showListDay(rec,list){
   var host=$("roView");
   host.innerHTML=roDayHtml(rec,true);
