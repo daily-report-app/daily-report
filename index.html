@@ -1896,6 +1896,7 @@ function entryLoadToday(){
     .then(function(rows){
       mem.records=[]; if(rows&&rows.length) mem.records.push(cloudRec(rows[0]));
       saveDB(); setDate(d); renderHistory(); update();
+      var lb=$("btnSaveLabel"); if(lb) lb.textContent="حفظ اليوم";
       if(!(rows&&rows.length)) return entryPrevCarry().then(function(p){
         if(!p) return;
         var fp=$("f_prev");
