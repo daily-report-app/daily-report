@@ -894,8 +894,8 @@ function renderMonth(){
   $("mNext").disabled = (mcur.y===new Date().getFullYear() && mcur.m===new Date().getMonth());
 }
 function monthCanvas(list){
-  var scale=2,W=800,M=28,CW=W-2*M;
-  var topH=112, cardH=132, gap=14, footH=74;
+  var scale=2,W=720,M=24,CW=W-2*M;
+  var topH=104, cardH=128, gap=12, footH=70;
   var H=M+topH+gap+list.length*(cardH+gap)+cardH+gap+footH+M;
   var cv=document.createElement("canvas"); cv.width=W*scale; cv.height=H*scale;
   var c=cv.getContext("2d"); c.scale(scale,scale); c.direction="rtl"; c.textBaseline="middle";
@@ -903,35 +903,35 @@ function monthCanvas(list){
   c.save(); rr(c,M,M,CW,topH,18); c.clip();
   c.fillStyle=BRAND; c.fillRect(M,M,CW,topH);
   c.fillStyle="#fff"; c.textAlign="center"; c.font="700 30px "+F;
-  c.fillText("تقرير المبيعات الشهري",W/2,M+42);
-  c.font="400 21px "+F; c.fillText(mLabel()+"  ·  "+BRANCH,W/2,M+80);
+  c.fillText("تقرير المبيعات الشهري",W/2,M+40);
+  c.font="400 19px "+F; c.fillText(mLabel()+"  ·  "+BRANCH,W/2,M+76);
   c.restore();
   function pair(xr,cy,label,val,big){
     c.textAlign="right";
     c.font="400 17px "+F; c.fillStyle="#5A6B78";
     var lw=c.measureText(label).width;
     c.fillText(label,xr,cy);
-    c.font=(big?"700 22px ":"700 21px ")+F; c.fillStyle=(big?BRAND:INK);
+    c.font="700 23px "+F; c.fillStyle=(big?BRAND:INK);
     c.fillText(fmt(val),xr-lw-10,cy);
   }
   function card(top,title,carryLabel,carryVal,v,fill){
     c.fillStyle=fill||"#fff"; rr(c,M,top,CW,cardH,16); c.fill();
     c.save(); rr(c,M,top,CW,46,16); c.clip(); c.fillStyle=SOFT; c.fillRect(M,top,CW,46); c.restore();
-    c.textAlign="right"; c.font="700 21px "+F; c.fillStyle=BRAND;
-    c.fillText(title,M+CW-16,top+24);
+    c.textAlign="right"; c.font="700 20px "+F; c.fillStyle=BRAND;
+    c.fillText(title,M+CW-14,top+23);
     var cl=carryLabel, cvl=carryVal;
-    c.font="400 16px "+F; var lw=c.measureText(cl).width;
-    c.font="700 20px "+F; var vw=c.measureText(fmt(cvl)).width;
+    c.font="400 15px "+F; var lw=c.measureText(cl).width;
+    c.font="700 19px "+F; var vw=c.measureText(fmt(cvl)).width;
     var xa=M+16+lw+8+vw;
-    c.textAlign="right"; c.font="400 16px "+F; c.fillStyle="#5A6B78";
-    c.fillText(cl,xa,top+24);
-    c.font="700 20px "+F; c.fillStyle=INK;
-    c.fillText(fmt(cvl),xa-lw-8,top+24);
+    c.textAlign="right"; c.font="400 15px "+F; c.fillStyle="#5A6B78";
+    c.fillText(cl,xa,top+23);
+    c.font="700 19px "+F; c.fillStyle=INK;
+    c.fillText(fmt(cvl),xa-lw-8,top+23);
     var cw=CW/2;
-    pair(M+CW-18,top+72,v[0][0],v[0][1]);
-    pair(M+CW/2-18,top+72,v[1][0],v[1][1]);
-    pair(M+CW-18,top+106,v[2][0],v[2][1]);
-    pair(M+CW/2-18,top+106,v[3][0],v[3][1]);
+    pair(M+CW-14,top+70,v[0][0],v[0][1]);
+    pair(M+CW/2-14,top+70,v[1][0],v[1][1]);
+    pair(M+CW-14,top+104,v[2][0],v[2][1]);
+    pair(M+CW/2-14,top+104,v[3][0],v[3][1]);
     c.strokeStyle=LINE2; c.lineWidth=1.4; rr(c,M+0.7,top+0.7,CW-1.4,cardH-1.4,16); c.stroke();
   }
   var y=M+topH+gap, tS=0,tR=0,tE=0,tD=0,lastCarry=0;
@@ -945,7 +945,7 @@ function monthCanvas(list){
   card(y,"إجمالي الشهر "+mLabel(),"رصيد مرحل آخر الشهر",lastCarry,
     [["اجمالي مبيعات",tS],["مردود",tR],["مصروفات",tE],["رصيد تم توريده",tD]],SOFT);
   y+=cardH+gap;
-  c.fillStyle=BRAND; c.font="700 22px "+F; c.textAlign="center";
+  c.fillStyle=BRAND; c.font="700 20px "+F; c.textAlign="center";
   c.fillText(MANAGER,W/2,y+footH/2-6);
   return cv;
 }
