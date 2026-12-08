@@ -837,6 +837,42 @@ function cloudDeleteDay(iso){
     });
   }).then(function(){ return {ok:true}; }).catch(function(){ return {ok:false}; });
 }
+
+/* ===== pull: days that are on the server but not on this device ===== */
+function cloudRec(r){
+  return {date:String(r.date), prev:Number(r.prev)||0, sanad:Number(r.sanad)||0, cash:Number(r.cash)||0,
+          visa:Number(r.visa)||0, insta:Number(r.insta)||0, vodafone:Number(r.vodafone)||0,
+          refund:Number(r.refund)||0, expense:Number(r.expense)||0, deposit:Number(r.deposit)||0,
+          notes:String(r.notes||""), savedAt:Number(r.saved_at)||0};
+}
+function pullDays(){
+  if(!BACKEND||!BACKEND.pushDay) return Promise.resolve({wired:false});
+  return fetch(SB.url+"/rest/v1/days?select=*&order=date",{headers:sbHdr()}).then(function(r){
+    if(!r.ok) throw new Error("pull"+r.status);
+    return r.json();
+  }).then(function(rows){
+    var added=0,updated=0;
+    (rows||[]).forEach(function(row){
+      if(!row||!row.date) return;
+      var rec=cloudRec(row), cur=recFor(rec.date);
+      if(!cur){ mem.records.push(rec); added++; }
+      else if(rec.savedAt>(Number(cur.savedAt)||0)){ for(var k in rec) cur[k]=rec[k]; updated++; }
+    });
+    if(added||updated){ mem.records.sort(function(a,b){ return a.date<b.date?-1:1; }); saveDB(); }
+    return {added:added,updated:updated,seen:(rows||[]).length};
+  });
+}
+/* photos of a day that came down from the server (they live in the bucket, not on this device) */
+function cloudPhotos(date){
+  if(!BACKEND||!BACKEND.pushDay) return Promise.resolve([]);
+  return fetch(SB.url+"/rest/v1/photos?select=ts,name,path&date=eq."+encodeURIComponent(date)+"&order=ts",{headers:sbHdr()})
+    .then(function(r){ return r.ok?r.json():[]; })
+    .then(function(rows){
+      return (rows||[]).filter(function(x){ return !!x.path; }).map(function(x){
+        return {ts:Number(x.ts)||0,name:String(x.name||""),url:SB.url+"/storage/v1/object/public/photos/"+x.path,cloud:true};
+      });
+    }).catch(function(){ return []; });
+}
 function syncState(){ try{ return JSON.parse(localStorage.getItem("dr-sync")||"{}")||{}; }catch(e){ return {}; } }
 function markSynced(date,state){ var s=syncState(); s[date]={state:state,at:Date.now()}; try{ localStorage.setItem("dr-sync",JSON.stringify(s)); }catch(e){} }
 function pendingSync(){
@@ -876,7 +912,10 @@ function updateSyncBadge(){
 
 function renderPhotos(){
   var box=$("photoThumbs"); if(!box) return;
-  pList(st.date).then(function(items){
+  var date=st.date;
+  Promise.all([pList(date),cloudPhotos(date)]).then(function(res){
+    if(date!==st.date) return;
+    var items=res[0]||[], far=res[1]||[];
     PURLS.forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}}); PURLS=[];
     box.innerHTML="";
     items.forEach(function(it){
@@ -887,7 +926,13 @@ function renderPhotos(){
       b.onclick=function(ev){ ev.stopPropagation(); pDel(it.id).then(function(){ renderPhotos(); toast("تم حذف الصورة"); }); };
       d.appendChild(im); d.appendChild(b); box.appendChild(d);
     });
-    $("photoCount").textContent=items.length?("("+items.length+")"):"";
+    far.forEach(function(it){
+      var d=document.createElement("div"); d.className="thumb";
+      var im=document.createElement("img"); im.src=it.url; im.alt="صورة تأكيد دفع"; im.loading="lazy";
+      d.appendChild(im); box.appendChild(d);
+    });
+    var n=items.length+far.length;
+    $("photoCount").textContent=n?("("+n+")"):"";
   });
 }
 
@@ -1865,7 +1910,13 @@ function boot(){
   setTimeout(function(){
     migrateDays().then(function(r){
       if(r && !r.skipped && !r.empty) toastStay(migMsg(r.sent),8000);
-    }).catch(function(){}).then(function(){ return flushPhotos(); },function(){ return flushPhotos(); }).catch(function(){});
+    }).catch(function(){}).then(function(){
+      return pullDays().then(function(p){
+        if(p && (p.added||p.updated)){
+          try{ renderHistory(); renderMonth(); if(recFor(st.date)) setDate(st.date); renderPhotos(); update(); }catch(e){}
+        }
+      },function(){});
+    }).then(function(){ return flushPhotos(); },function(){ return flushPhotos(); }).catch(function(){});
   },1200);
 }
 var booted=false;
