@@ -141,6 +141,19 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#17222B;color:#fff;font-size:13.5px;font-weight:700;padding:11px 18px;border-radius:12px;z-index:80;opacity:0;pointer-events:none;transition:.2s}
 .toast.on{opacity:1}
 .storenone{background:#FDECEC;color:#8C2F28;border:1px solid #F3C9C6;border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:12px;line-height:1.6}
+.gear{position:absolute;top:12px;left:14px;width:38px;height:38px;border:0;border-radius:12px;background:#F1F3F5;color:#5C6874;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tin{width:100%;height:52px;border:1.5px solid #E1E5EA;border-radius:12px;padding:0 13px;font:inherit;font-size:16px;background:#F7F8FA;color:var(--ink);margin:7px 0 0;outline:none}
+.tin:focus{border-color:var(--brand);background:#fff}
+.flab{display:block;font-size:13px;font-weight:700;color:#33414D;margin-top:14px}
+.rov .lrow{display:flex;align-items:center;gap:10px;width:100%;border:0;border-bottom:1px solid #F0E7EA;background:#fff;padding:12px 4px;font:inherit;cursor:pointer;text-align:right}
+.rov .lrow:last-child{border-bottom:0}
+.rov .lrow .ld{flex:1;min-width:0;display:flex;flex-direction:column}
+.rov .lrow .ld b{font-size:15px;color:#17222B}
+.rov .lrow .ld i{font-size:12px;color:#5A6B78;font-style:normal;margin-top:2px}
+.rov .lrow .ln{display:flex;flex-direction:column;align-items:flex-end;min-width:74px}
+.rov .lrow .ln b{font-size:15px;color:#8C1D40;font-variant-numeric:tabular-nums}
+.rov .lrow .ln i{font-size:11px;color:#5A6B78;font-style:normal;margin-top:2px}
+.rov .lrow .lc{color:#B9A6AD;font-size:18px}
 </style>
 <style>
 .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
@@ -200,6 +213,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
         <p id="branchSub"></p>
       </div>
     </div>
+    <button class="gear" id="btnSettings" type="button" aria-label="الإعدادات" title="الإعدادات">⚙</button>
     <div class="seg" role="tablist">
       <button id="tabEntry" role="tab" aria-selected="true">تقرير اليوم</button>
       <button id="tabHistory" role="tab" aria-selected="false">السجل</button>
@@ -291,6 +305,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
           <button class="nav" id="mNext" type="button" title="الشهر التالي">›</button>
         </div>
         <button class="btn" id="btnMonth" type="button" style="margin-top:10px">إصدار تقرير الشهر</button>
+        <button class="btn ghost" id="btnAllLink" type="button" style="margin-top:8px">رابط قراءة للإدارة (كل الأيام)</button>
         <p class="hint" id="mHint" style="margin:8px 0 0"></p>
       </div>
       <div class="stack" id="histList"></div>
@@ -354,6 +369,52 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
     <button class="btn ghost" id="lockCancel" type="button">إلغاء</button>
   </div>
 </div>
+<div class="sheet" id="setSheet" hidden>
+  <div class="panel">
+    <div class="ph"><h3>الإعدادات</h3><button class="x" id="setClose" type="button">✕</button></div>
+    <div class="acts"><button class="btn" id="btnChangePw" type="button">تغيير الباسورد</button></div>
+    <label class="flab" for="setBranch">اسم الفرع</label>
+    <input class="tin" id="setBranch" autocomplete="off">
+    <label class="flab" for="setManager">اسم المدير</label>
+    <input class="tin" id="setManager" autocomplete="off">
+    <div class="acts"><button class="btn ghost" id="btnSaveNames" type="button">حفظ الأسماء</button></div>
+    <p class="tip">الأسماء دي بتظهر في التقرير اليومي وتقرير الشهر.</p>
+  </div>
+</div>
+<div class="sheet" id="cpSheet" hidden>
+  <div class="panel">
+    <div class="ph"><h3>تغيير الباسورد</h3><button class="x" id="cpClose" type="button">✕</button></div>
+    <div id="cpStep1">
+      <p class="tip" id="cpHint">اكتب كلمة السر الحالية الأول.</p>
+      <input type="password" class="tin" id="cpOld" placeholder="كلمة السر الحالية" autocomplete="current-password">
+      <div class="acts"><button class="btn" id="cpOldGo" type="button">متابعة</button>
+      <button class="btn ghost" id="cpUseRec" type="button">معايا كود الاستعادة</button></div>
+      <div id="cpRecWrap" hidden>
+        <input type="text" class="tin" id="cpRec" placeholder="كود الاستعادة" inputmode="numeric">
+        <div class="acts"><button class="btn" id="cpRecGo" type="button">تحقق</button></div>
+      </div>
+    </div>
+    <div id="cpStep2" hidden>
+      <p class="tip">كلمة السر الجديدة، وبعدها هيظهرلك كود استعادة جديد.</p>
+      <input type="password" class="tin" id="cpNew1" placeholder="كلمة السر الجديدة" autocomplete="new-password">
+      <input type="password" class="tin" id="cpNew2" placeholder="كرر كلمة السر الجديدة" autocomplete="new-password">
+      <div class="acts"><button class="btn" id="cpSave" type="button">حفظ الباسورد الجديد</button></div>
+    </div>
+    <p class="err" id="cpErr"></p>
+  </div>
+</div>
+<div class="sheet" id="linkSheet" hidden>
+  <div class="panel">
+    <div class="ph"><h3>رابط قراءة للإدارة</h3><button class="x" id="linkClose" type="button">✕</button></div>
+    <p class="tip" id="linkInfo"></p>
+    <textarea id="linkBox" readonly style="min-height:96px;font-size:11.5px;direction:ltr;text-align:left"></textarea>
+    <div class="acts">
+      <button class="btn" id="linkShare" type="button">مشاركة الرابط</button>
+      <button class="btn ghost" id="linkCopy" type="button">نسخ الرابط</button>
+    </div>
+    <p class="tip">الرابط فيه كل الأيام متشفّرة جواه، وبيفتح للعرض بس — محدش يقدر يعدّل منه.</p>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <script>
 (function(){
@@ -365,6 +426,7 @@ var KEY="daily-report-v1";
 var NUMF=["prev","cash","visa","insta","vodafone","sanad","refund","expense","deposit"];
 var WD=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 var $=function(id){return document.getElementById(id)};
+loadNames(); try{ $("branchSub").textContent=BRANCH; }catch(e){}
 
 /* ---------- storage ---------- */
 var mem={records:[],draft:null};
@@ -1007,123 +1069,32 @@ function decDay(txt){
   });
   return rec;
 }
+function showBadLink(){
+  var host=$("roView");
+  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+  host.hidden=false; document.title="رابط غير صالح";
+  host.innerHTML='<div class="bad"><b>الرابط غير صالح</b><p>الرابط ده مش كامل أو اتغيّر. اطلب من الفرع يبعته تاني من التطبيق.</p></div>';
+}
 function showShared(txt){
   var host=$("roView");
   document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
   host.hidden=false;
   var rec=null;
   try{ rec=decDay(txt); }catch(e){ rec=null; }
-  if(!rec){
-    document.title="رابط غير صالح";
-    host.innerHTML='<div class="bad"><b>الرابط غير صالح</b><p>الرابط ده مش كامل أو اتغيّر. اطلب من الفرع يبعته تاني من التطبيق.</p></div>';
-    return;
-  }
-  var c=calc(rec);
+  if(!rec){ showBadLink(); return; }
   document.title="تقرير "+dmy(rec.date);
-  var rows=[["رصيد سابق",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
-            ["اجمالي مبيعات",c.sales,"strong"],["مردود",rec.refund,""],["مصروفات",rec.expense,""],["الاجمالي",c.total,"strong"],
-            ["رصيد تم توريده",rec.deposit,""],["رصيد مرحل",c.carry,"strong"]];
-  var html='<div class="band"><h1>تقرير المبيعات وحركة الصندوق اليومي</h1><p>'+BRANCH+'</p></div>';
-  html+='<div class="card2"><div class="ro">نسخة للعرض فقط — مش ممكن تتعدّل</div>'+
-        '<div class="rhead"><span>اليوم / '+wd(rec.date)+'</span><span>'+dmy(rec.date)+'</span></div>'+
-        '<table>';
-  rows.forEach(function(r){ html+='<tr class="'+r[2]+'"><td>'+r[0]+'</td><td>'+fmt(r[1])+' ج.م</td></tr>'; });
-  html+='</table>';
-  if(rec.notes) html+='<p style="margin:12px 0 0;color:#5A6B78;font-size:13px">ملاحظات: '+rec.notes.replace(/[<>&]/g,"")+'</p>';
-  html+='<div class="foot">'+MANAGER+'</div></div>';
-  host.innerHTML=html;
+  host.innerHTML=roDayHtml(rec,false);
 }
-
-/* ================= SAVE ================= */
-function save(){
-  var v=readForm(), rec={date:st.date};
-  NUMF.forEach(function(k){ rec[k]=num(v[k]); });
-  rec.notes=v.notes; rec.savedAt=Date.now();
-  var found=false;
-  mem.records=mem.records.map(function(r){ if(r.date===st.date){ found=true; return rec; } return r; });
-  if(!found) mem.records.push(rec);
-  mem.records.sort(function(a,b){ return a.date<b.date?-1:1; });
-  mem.draft=null; saveDB();
-  st.editing=true; $("btnSaveLabel").textContent="حفظ التعديلات";
-  showReport(rec); toast("تم الحفظ ✓");
-}
-
-/* ================= INIT ================= */
-NUMF.forEach(function(k){
-  if(k==="cash") return;
-  var el=$("f_"+k);
-  if(!el) return;
-  el.addEventListener("input",function(){
-    var s=cleanNum(el.value); if(s!==el.value) el.value=s;
-    if(k==="prev") $("prevHint").textContent="الرصيد اللي بدأت بيه اليوم";
-    update(); queueDraft();
-  });
-  el.addEventListener("focus",function(){ el.select(); });
-});
-$("f_notes").addEventListener("input",function(){ update(); queueDraft(); });
-$("f_date").addEventListener("change",function(){ setDate($("f_date").value||todayISO()); });
-$("dateBtn").onclick=function(){ var i=$("f_date"); try{ if(i.showPicker){ i.showPicker(); return; } }catch(e){} i.focus(); i.click(); };
-$("dayPrev").onclick=function(){ setDate(shiftISO(st.date,-1)); };
-$("dayNext").onclick=function(){ setDate(shiftISO(st.date,1)); };
-$("btnNewDay").onclick=function(){ setDate(todayISO()); toast("جاهز لتسجيل يوم"); };
-$("lockCancel").onclick=function(){ closeLock(true); };
-$("lockChk").onchange=function(){ $("recDone").disabled=!this.checked; };
-$("pwSave").onclick=function(){
-  var a=$("pw1").value, b=$("pw2").value;
-  if(a.length<4){ $("lockErr").textContent="كلمة السر لازم 4 حروف أو أرقام على الأقل"; return; }
-  if(a!==b){ $("lockErr").textContent="الكلمتين مش زي بعض"; return; }
-  var code=makeRecovery();
-  $("lockErr").textContent="";
-  setPassword(a,code).then(function(){
-    try{ localStorage.setItem("dr-pending-rec",code); }catch(e){}
-    showRec(code);
-    $("recDone").onclick=function(){
-      try{ localStorage.removeItem("dr-pending-rec"); }catch(e){}
-      $("lockCancel").hidden=false;
-      unlockAndRun();
-    };
-  }).catch(function(){ $("lockErr").textContent="مش قادر أحفظ كلمة السر على الجهاز"; });
-};
-$("pwGo").onclick=function(){
-  var v=$("pwIn").value; if(!v) return;
-  checkPassword(v).then(function(ok){
-    if(ok){ unlockAndRun(); }
-    else { $("lockErr").textContent="كلمة السر غلط"; $("pwIn").value=""; }
-  });
-};
-$("pwForgot").onclick=function(){
-  $("lockAsk").hidden=true; $("lockReset").hidden=false; $("lockErr").textContent="";
-};
-$("recGo").onclick=function(){
-  checkRecovery($("recIn").value).then(function(ok){
-    if(!ok){ $("lockErr").textContent="كود الاستعادة غلط"; return; }
-    $("lockErr").textContent=""; $("lockReset").hidden=true; $("lockSet").hidden=false;
-    $("lockSub").textContent="اكتب كلمة سر جديدة";
-  });
-};
-$("tabEntry").onclick=function(){ tab("entry"); };
-$("tabHistory").onclick=function(){ tab("history"); };
-$("tabAttach").onclick=function(){ tab("attach"); };
-$("btnSave").onclick=save;
-$("mPrev").onclick=function(){ mcur.m--; if(mcur.m<0){mcur.m=11;mcur.y--;} renderMonth(); };
-$("mNext").onclick=function(){ mcur.m++; if(mcur.m>11){mcur.m=0;mcur.y++;} renderMonth(); };
-$("btnMonth").onclick=function(){
-  var list=mRecords();
-  if(!list.length){ toast("مفيش أيام محفوظة في الشهر ده"); return; }
-  var cv=monthCanvas(list);
-  showCanvas(cv,"تقرير "+mLabel(),"تقرير-شهر-"+mKey(),"month");
-};
-$("btnAddPhoto").onclick=function(){ $("photoInput").click(); };
-$("photoInput").onchange=function(){
-  var inp=this, f=inp.files?Array.prototype.slice.call(inp.files):[];
-  inp.value="";
-  if(!f.length) return;
-  pAdd(st.date,f).then(function(){ renderPhotos(); toast("تمت إضافة الصورة"); }).catch(function(){ toast("مش قادر أحفظ الصورة على الجهاز") });
-};
 
 function boot(){
   var hm=/^#v=(.*)$/.exec(location.hash||"");
   if(hm){ showShared(hm[1]); return; }
+  var lm=/^#l=(.*)$/.exec(location.hash||"");
+  if(lm){
+    decAll(lm[1]).then(function(recs){ if(recs&&recs.length) showList(recs); else showBadLink(); })
+      .catch(function(){ showBadLink(); });
+    return;
+  }
   loadDB();
   var d=mem.draft;
   if(d && d.date){ setDate(d.date); if(!recFor(d.date) && d.v) writeForm(d.v); update(); }
