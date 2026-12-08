@@ -508,7 +508,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
     <div class="acts"><button class="btn ghost" id="btnSaveNames" type="button">حفظ الأسماء</button></div>
     <label class="flab">مفتاح الرفع للسيرفر</label>
     <div id="keyLock">
-      <p class="tip">المفتاح ده بيخلي التطبيق يرفع الأيام للسيرفر. اكتب كلمة السر عشان تشوفه أو تحطه على جهاز تاني.</p>
+      <p class="tip">المفتاح ده بيخلي التطبيق يرفع الأيام للسيرفر. محفوظ على الجهاز ده. اكتب كلمة السر عشان تشوفه أو تحطه على جهاز تاني مرة واحدة.</p>
       <input class="tin" id="keyPw" type="password" autocomplete="off" placeholder="كلمة السر">
       <div class="acts"><button class="btn ghost" id="btnKeyShow" type="button">إظهار المفتاح</button></div>
     </div>
@@ -1015,7 +1015,7 @@ function pendingSync(){
   var s=syncState();
   return mem.records.filter(function(r){ var x=s[r.date]; return !x||x.state!=="sent"; }).map(function(r){ return r.date; });
 }
-var syncing=false;
+var syncing=false, keyHintShown=false;
 function flushSync(){
   if(!BACKEND||!BACKEND.pushDay) return Promise.resolve({wired:false,pending:pendingSync().length});
   if(syncing) return Promise.resolve({busy:true});
@@ -1031,6 +1031,8 @@ function flushSync(){
   });
   return chain.then(function(){
     syncing=false; updateSyncBadge();
+    if(failed.length && !sbKey() && !keyHintShown){ keyHintShown=true;
+      try{ toastStay("اليوم محفوظ على الجهاز. عشان يرفع للسيرفر: الإعدادات ← مفتاح جهاز تاني ← الصق المفتاح.",9000); }catch(e){} }
     return {wired:true,sent:sent,failed:failed,pending:pendingSync().length};
   },function(e){ syncing=false; updateSyncBadge(); throw e; });
 }
@@ -1833,11 +1835,18 @@ $("btnKeyShow").onclick=function(){
   checkPassword(pw).then(function(ok){
     if(!ok){ keyMsg("كلمة السر غلط"); return; }
     $("keyPw").value="";
+    var here=sbKey();
+    if(here){
+      $("keyVal").value=here; $("keyLock").hidden=true; $("keyOpen").hidden=false;
+      keyMsg("المفتاح محفوظ على الجهاز ده. انسخه وحطه على أي جهاز تاني مرة واحدة.",true);
+      fillLinks();
+      return;
+    }
     return sbEnsureKey().then(function(k){
       $("keyVal").value=k; $("keyLock").hidden=true; $("keyOpen").hidden=false;
-      keyMsg("المفتاح ده هو اللي بيخلي أي جهاز يرفع. انسخه وحطه على الجهاز التاني.",true);
+      keyMsg("المفتاح محفوظ على الجهاز ده. انسخه وحطه على أي جهاز تاني مرة واحدة.",true);
       fillLinks();
-    }).catch(function(){ keyMsg("مش قادر أجيب المفتاح دلوقتي — اتأكد من النت وجرب تاني"); });
+    }).catch(function(){ keyMsg("الجهاز ده مش محفوظ عليه مفتاح. افتح الإعدادات على الموبايل اللي بيرفع، اضغط إظهار المفتاح، وانسخ المفتاح هنا في خانة مفتاح جهاز تاني."); });
   }).catch(function(){ keyMsg("كلمة السر غلط"); });
 };
 $("btnKeyCopy").onclick=function(){
