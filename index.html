@@ -154,6 +154,10 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .rov .lrow .ln b{font-size:15px;color:#EE438B;font-variant-numeric:tabular-nums}
 .rov .lrow .ln i{font-size:11px;color:#5A6B78;font-style:normal;margin-top:2px}
 .rov .lrow .lc{color:#B9A6AD;font-size:18px}
+.lnkrow{display:flex;gap:8px;align-items:center;margin:6px 0}
+.lnkrow>b{flex:0 0 58px;font-size:13px;color:#33414D}
+.lnkrow>.tin{flex:1;font-size:12px;padding:8px 10px}
+.lnkrow>.btn{flex:0 0 auto;padding:8px 12px;font-size:13px}
 </style>
 <style>
 .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
@@ -1118,10 +1122,6 @@ function renderAttach(){
   });
 }
 
-.lnkrow{display:flex;gap:8px;align-items:center;margin:6px 0}
-.lnkrow>b{flex:0 0 58px;font-size:13px;color:#33414D}
-.lnkrow>.tin{flex:1;font-size:12px;padding:8px 10px}
-.lnkrow>.btn{flex:0 0 auto;padding:8px 12px;font-size:13px}
 /* ---------- live update ---------- */
 function update(){
   var v=readForm(), c=calc(v);
