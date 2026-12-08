@@ -2031,6 +2031,81 @@ function entryMode(key){
     return;
   }
   entryLoadToday();
+  entPhotoSetup();
+  entRender();
+}
+/* ===== supervisor photos: today only, through the entry key ===== */
+function entHdr(extra){
+  var h={"apikey":SB.key,"Authorization":"Bearer "+SB.key,"x-entry-key":ENTRY.key||""};
+  if(extra) for(var k in extra) h[k]=extra[k];
+  return h;
+}
+function entRpc(fn,body){
+  return fetch(SB.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:entHdr({"Content-Type":"application/json"}),body:JSON.stringify(body||{})})
+    .then(function(r){ return r.text().then(function(t){
+      if(!r.ok) throw new Error("rpc"+r.status+":"+String(t).slice(0,80));
+      try{ return JSON.parse(t); }catch(e){ return null; }
+    }); });
+}
+function entPhotoUrl(p){ return SB.url+"/storage/v1/object/public/photos/"+p; }
+function entPhotoSetup(){
+  var ve=$("viewEntry");
+  if(!ve||$("entPhotoCard")) return;
+  ve.insertAdjacentHTML("beforeend",
+    '<div class="card" id="entPhotoCard" style="margin-top:12px">'+
+    '<h2><span>مرفقات اليوم</span><span class="hint" id="entPhotoCount"></span></h2>'+
+    '<p class="tip" style="margin:0 0 8px">صورة تأكيد دفع ليوم النهارده بس. اليوم اللي قبله مش بيظهر هنا.</p>'+
+    '<div class="thumbs" id="entThumbs" style="margin-top:0"></div>'+
+    '<button class="btn ghost" id="entAddPhoto" type="button" style="margin-top:10px">إضافة صورة</button>'+
+    '<input type="file" id="entPhotoInput" accept="image/*" capture="environment" multiple hidden>'+
+    '</div>');
+  $("entAddPhoto").onclick=function(){ $("entPhotoInput").click(); };
+  $("entPhotoInput").onchange=function(){ var f=this.files; this.value=""; entAddFiles(f); };
+}
+function entRender(){
+  var box=$("entThumbs"); if(!box) return;
+  entRpc("entry_list_photos",{}).then(function(rows){
+    var list=Array.isArray(rows)?rows:[];
+    if($("entPhotoCount")) $("entPhotoCount").textContent=list.length?("("+list.length+" صورة)"):"";
+    box.innerHTML="";
+    if(!list.length){ box.innerHTML='<p class="hint" style="margin:0">مفيش صور لليوم ده لسه.</p>'; return; }
+    list.forEach(function(it){
+      var d=document.createElement("div"); d.className="thumb";
+      var im=document.createElement("img"); im.src=entPhotoUrl(it.path); im.alt="مرفق اليوم"; d.appendChild(im);
+      var b=document.createElement("button"); b.type="button"; b.textContent="\u2715"; b.title="حذف الصورة";
+      b.onclick=function(ev){
+        ev.stopPropagation();
+        var go=function(){
+          entRpc("entry_del_photo",{p_id:it.id}).then(function(r){
+            if(r&&r.deleted){
+              fetch(SB.url+"/storage/v1/object/photos/"+it.path,{method:"DELETE",headers:entHdr()}).catch(function(){});
+              toast("تم حذف الصورة"); entRender();
+            } else toast("مش قادر أحذف الصورة");
+          },function(){ toast("مش قادر أحذف الصورة — اتأكد من النت"); });
+        };
+        try{ if(confirm("تحذف الصورة دي؟")) go(); }catch(e){ go(); }
+      };
+      d.appendChild(b); box.appendChild(d);
+    });
+  },function(){ box.innerHTML='<p class="hint" style="margin:0">مش قادر أجيب صور اليوم دلوقتي.</p>'; });
+}
+function entAddFiles(files){
+  var list=Array.prototype.slice.call(files||[]);
+  if(!list.length) return;
+  var today=entryTodayISO(), chain=Promise.resolve(), done=0;
+  list.forEach(function(f){
+    chain=chain.then(function(){
+      return shrinkPhoto(f,1280,0.72).then(function(sh){
+        var pth=today+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
+        return fetch(SB.url+"/storage/v1/object/photos/"+pth,{method:"POST",headers:entHdr({"Content-Type":"image/jpeg"}),body:sh.blob})
+          .then(function(r){ if(!r.ok) throw new Error("up"+r.status);
+            return entRpc("entry_add_photo",{p_path:pth,p_name:String(f.name||"").slice(0,60),p_ts:Date.now()}); })
+          .then(function(){ done++; });
+      });
+    });
+  });
+  chain.then(function(){ if(done) toast("تمت إضافة "+done+" صورة"); entRender(); },
+    function(){ toast("مش قادر أرفع الصورة — جرّب تاني"); entRender(); });
 }
 function appLink(){
   var base=location.origin+location.pathname.replace(/index\.html$/,"");
