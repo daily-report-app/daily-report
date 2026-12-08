@@ -216,6 +216,10 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 #branchSub{color:#F3B9D2;font-size:11.5px;margin:4px 0 0;display:flex;align-items:center;gap:6px}
 #branchSub::before{content:"";width:5px;height:5px;border-radius:50%;background:#fff;flex:0 0 auto}
 .gear{background:rgba(255,255,255,.13);color:#fff;top:15px;left:14px;width:34px;height:34px;border-radius:10px;font-size:17px}
+#btnSync{position:absolute;top:15px;left:56px;height:34px;border:0;border-radius:10px;background:rgba(255,255,255,.13);color:#fff;font:700 12.5px/1 AppArabic,system-ui,sans-serif;padding:0 12px;display:flex;align-items:center;gap:6px;cursor:pointer}
+#btnSync[disabled]{opacity:.8}
+#btnSync.busy #syncIco{display:inline-block;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
 .seg{background:#1D100F;position:relative;z-index:2;margin:14px 0 0;padding:4px}
 .seg button{color:#C9B9BE;font-size:13px;font-weight:700}
 .seg button[aria-selected="true"]{background:#EE438B;color:#fff;box-shadow:0 3px 10px rgba(238,67,139,.38)}
@@ -304,6 +308,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
       </div>
     </div>
     <button class="gear" id="btnSettings" type="button" aria-label="الإعدادات" title="الإعدادات">⚙</button>
+    <button id="btnSync" type="button" aria-label="مزامنة" title="مزامنة"><span id="syncIco">⟳</span> مزامنة</button>
     <div class="seg" role="tablist">
       <button id="tabEntry" role="tab" aria-selected="true">تقرير اليوم</button>
       <button id="tabHistory" role="tab" aria-selected="false">السجل</button>
@@ -855,8 +860,8 @@ function pullDays(){
     (rows||[]).forEach(function(row){
       if(!row||!row.date) return;
       var rec=cloudRec(row), cur=recFor(rec.date);
-      if(!cur){ mem.records.push(rec); added++; }
-      else if(rec.savedAt>(Number(cur.savedAt)||0)){ for(var k in rec) cur[k]=rec[k]; updated++; }
+      if(!cur){ mem.records.push(rec); added++; markSynced(rec.date,"sent"); }
+      else if(rec.savedAt>(Number(cur.savedAt)||0)){ for(var k in rec) cur[k]=rec[k]; updated++; markSynced(rec.date,"sent"); }
     });
     if(added||updated){ mem.records.sort(function(a,b){ return a.date<b.date?-1:1; }); saveDB(); }
     return {added:added,updated:updated,seen:(rows||[]).length};
@@ -1532,6 +1537,33 @@ function loadNames(){
 function saveNames(b,m){ try{ localStorage.setItem("dr-names",JSON.stringify({branch:b,manager:m})); }catch(e){} }
 $("btnSettings").onclick=function(){ $("setBranch").value=BRANCH; $("setManager").value=MANAGER; $("setSheet").hidden=false; };
 
+/* ---- visible sync button: pull, then push what is unsent, then say what happened ---- */
+$("btnSync").onclick=function(){
+  var b=$("btnSync");
+  if(b.getAttribute("data-busy")==="1") return;
+  b.setAttribute("data-busy","1"); b.disabled=true; b.className="busy";
+  b.innerHTML='<span id="syncIco">⟳</span> بزامن…';
+  var added=0;
+  function finish(){ b.removeAttribute("data-busy"); b.disabled=false; b.className=""; b.innerHTML='<span id="syncIco">⟳</span> مزامنة'; }
+  pullDays().then(function(p){
+    added=(p&&p.added)||0;
+    try{ renderHistory(); renderMonth(); if(recFor(st.date)) setDate(st.date); renderPhotos(); update(); }catch(e){}
+    return flushSync();
+  }).then(function(r){
+    return flushPhotos().then(function(){ return r; },function(){ return r; });
+  }).then(function(r){
+    var sent=(r&&r.sent)?r.sent.length:0, failed=(r&&r.failed)?r.failed.length:0;
+    var n=added+sent;
+    if(failed) toastStay("اتزامن "+n+" أيام · فيه "+failed+" لسه — جرّب تاني",6000);
+    else if(n>0) toastStay("اتزامن "+n+" أيام ✓",5000);
+    else toastStay("تمت المزامنة ✓ — كل حاجة محدّثة",5000);
+    finish();
+  }).catch(function(){
+    toastStay(navigator.onLine===false?"مفيش نت — جرّب تاني لما النت يرجع":"المزامنة فشلت — جرّب تاني",6000);
+    finish();
+  });
+};
+
 /* ---- write key: shown behind the app password, pasteable on a second device ---- */
 function keyMsg(t,ok){ var m=$("keyMsg"); if(!m) return; m.textContent=t||""; m.style.color=ok?"#1E7B4F":"#B3123E"; }
 $("btnKeyShow").onclick=function(){
@@ -1886,6 +1918,7 @@ function save(){
   mem.draft=null; saveDB();
   st.editing=true; $("btnSaveLabel").textContent="حفظ التعديلات";
   showReport(rec); toast("تم الحفظ ✓");
+  markSynced(st.date,"new");
   updateSyncBadge();
   setTimeout(function(){ flushSync().then(function(){ flushPhotos(); },function(){}); },60);
 }
