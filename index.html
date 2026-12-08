@@ -160,6 +160,14 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .robox{background:#F6F1F3;border-color:#EADDE2}
 .robox b{color:#8C1D40;font-size:17px;font-variant-numeric:tabular-nums}
 .rov[hidden]{display:none}
+.lockwrap{position:fixed;inset:0;background:rgba(20,26,32,.55);display:flex;align-items:center;justify-content:center;padding:18px;z-index:60}
+.lockwrap[hidden]{display:none}
+.lockcard{background:#fff;border-radius:18px;padding:18px;width:100%;max-width:380px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.lockcard h3{margin:0 0 6px;color:#8C1D40;font-size:17px}
+.lockcard input{width:100%;box-sizing:border-box;margin:8px 0;padding:12px;border:1px solid #DCCBD2;border-radius:12px;font-size:15px;font-family:inherit}
+.lockcard .btn{width:100%;margin-top:8px}
+.lockcard .err{color:#B3261E;font-size:13px;min-height:18px;margin:8px 0 0}
+.reccode{font-size:22px;font-weight:700;letter-spacing:2px;color:#8C1D40;text-align:center;background:#FBEDF2;border-radius:12px;padding:12px;margin:8px 0;font-variant-numeric:tabular-nums}
 .rov{min-height:100vh;background:#F4F5F7;padding:14px 14px 40px}
 .rov .band{background:#8C1D40;color:#fff;border-radius:16px;padding:16px;text-align:center;margin-bottom:12px}
 .rov .band h1{margin:0;font-size:18px;font-weight:700}
@@ -314,6 +322,33 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
   </div>
 </div>
 <div class="rov" id="roView" hidden></div>
+<div class="lockwrap" id="lockModal" hidden>
+  <div class="lockcard">
+    <h3 id="lockTitle">محتاج كلمة السر</h3>
+    <p class="hint" id="lockSub"></p>
+    <div id="lockSet" hidden>
+      <input type="password" id="pw1" placeholder="كلمة سر جديدة" autocomplete="new-password" inputmode="text">
+      <input type="password" id="pw2" placeholder="كرر كلمة السر" autocomplete="new-password" inputmode="text">
+      <button class="btn" id="pwSave" type="button">حفظ كلمة السر</button>
+    </div>
+    <div id="lockRec" hidden>
+      <p class="hint">كود الاستعادة — اكتبه على ورق واحفظه. مش هيظهر تاني.</p>
+      <div class="reccode" id="recCode">—</div>
+      <button class="btn" id="recDone" type="button">كتبته وحفظته</button>
+    </div>
+    <div id="lockAsk">
+      <input type="password" id="pwIn" placeholder="كلمة السر" autocomplete="current-password">
+      <button class="btn" id="pwGo" type="button">فتح</button>
+      <button class="btn ghost" id="pwForgot" type="button">نسيت كلمة السر</button>
+    </div>
+    <div id="lockReset" hidden>
+      <input type="text" id="recIn" placeholder="كود الاستعادة" inputmode="numeric">
+      <button class="btn" id="recGo" type="button">تحقق</button>
+    </div>
+    <p class="err" id="lockErr"></p>
+    <button class="btn ghost" id="lockCancel" type="button">إلغاء</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <script>
 (function(){
@@ -476,6 +511,11 @@ function setDate(iso,keepValues){
   var cb2=carryBefore(iso);
   if(!rec) $("prevHint").textContent=cb2.from?("تلقائي من رصيد مرحل يوم "+dmy(cb2.from)):"أول يوم مسجّل — اكتب الرصيد اللي في الدرج";
   $("editBanner").hidden=!st.editing;
+  $("lockModal").hidden=true; pending=null;
+  if(rec && needsAuth(rec)){
+    lockForm(true);
+    askAuth(rec,"edit",function(){ UNLOCKED[iso]=1; lockForm(false); toast("اتفتح اليوم ✓"); });
+  } else lockForm(false);
   renderPhotos();
   update();
 }
@@ -760,9 +800,12 @@ function renderHistory(){
     del.onclick=function(e){
       e.stopPropagation();
       if(del.classList.contains("confirm")){
-        mem.records=mem.records.filter(function(x){return x.date!==r.date});
-        if(st.date===r.date) setDate(r.date);
-        saveDB(); renderHistory(); toast("تم حذف اليوم");
+        var doDel=function(){
+          mem.records=mem.records.filter(function(x){return x.date!==r.date});
+          if(st.date===r.date) setDate(r.date);
+          saveDB(); renderHistory(); toast("تم حذف اليوم");
+        };
+        if(needsAuth(r)) askAuth(r,"delete",doDel); else doDel();
       } else {
         del.classList.add("confirm"); del.textContent="تأكيد؟";
         setTimeout(function(){ del.classList.remove("confirm"); del.textContent="✕"; },2600);
@@ -770,6 +813,68 @@ function renderHistory(){
     };
     list.appendChild(el);
   });
+}
+
+/* ================= PASSWORD GATE ================= */
+var GRACE=2*60*60*1000, ADB=null, UNLOCKED={}, pending=null;
+function aOpen(){
+  return new Promise(function(res,rej){
+    if(ADB) return res(ADB);
+    if(!window.indexedDB) return rej(new Error("noidb"));
+    var r=indexedDB.open("daily-report-auth",1);
+    r.onupgradeneeded=function(){var db=r.result;if(!db.objectStoreNames.contains("cfg"))db.createObjectStore("cfg");};
+    r.onsuccess=function(){ADB=r.result;res(ADB)};
+    r.onerror=function(){rej(r.error)};
+  });
+}
+function aGet(){ return aOpen().then(function(db){return new Promise(function(res){var t=db.transaction("cfg","readonly"),q=t.objectStore("cfg").get("auth");q.onsuccess=function(){res(q.result||null)};q.onerror=function(){res(null)}})}).catch(function(){return null}); }
+function aSet(o){ return aOpen().then(function(db){return new Promise(function(res,rej){var t=db.transaction("cfg","readwrite");t.objectStore("cfg").put(o,"auth");t.oncomplete=function(){res(true)};t.onerror=function(){rej(t.error)}})}); }
+function b64(buf){ var b=new Uint8Array(buf),s=""; for(var i=0;i<b.length;i++) s+=String.fromCharCode(b[i]); return btoa(s); }
+function newSalt(){ var a=new Uint8Array(16); crypto.getRandomValues(a); return a; }
+function derive(pw,salt,iter){
+  var enc=new TextEncoder().encode(pw);
+  return crypto.subtle.importKey("raw",enc,"PBKDF2",false,["deriveBits"])
+    .then(function(k){ return crypto.subtle.deriveBits({name:"PBKDF2",salt:salt,iterations:iter,hash:"SHA-256"},k,256); })
+    .then(b64);
+}
+function makeRecovery(){ var a=new Uint32Array(2); crypto.getRandomValues(a);
+  var n=(String(a[0]).slice(0,6)+String(a[1]).slice(0,6)).replace(/\D/g,"").slice(0,12);
+  while(n.length<12) n+="0";
+  return n.slice(0,4)+"-"+n.slice(4,8)+"-"+n.slice(8,12);
+}
+function setPassword(pw,recovery){
+  var s=newSalt(),rs=newSalt();
+  return Promise.all([derive(pw,s,120000),derive(recovery,rs,120000)]).then(function(h){
+    var o={salt:s,iter:120000,hash:h[0],rsalt:rs,rhash:h[1],ts:Date.now()};
+    return aSet(o).then(function(){ return o; });
+  });
+}
+function checkPassword(pw){ return aGet().then(function(a){ if(!a) return false; return derive(pw,a.salt,a.iter).then(function(h){ return h===a.hash; }); }).catch(function(){return false}); }
+function checkRecovery(code){ var c=String(code||"").replace(/\D/g,""); return aGet().then(function(a){ if(!a||!a.rhash) return false; return derive(c,a.rsalt,a.iter).then(function(h){ return h===a.rhash; }); }).catch(function(){return false}); }
+function needsAuth(rec){ return !!(rec && rec.savedAt && (Date.now()-rec.savedAt>GRACE) && !UNLOCKED[rec.date]); }
+function lockForm(on){
+  ["f_prev","f_sanad","f_visa","f_insta","f_vodafone","f_refund","f_expense","f_deposit","f_notes"].forEach(function(id){ var e=$(id); if(e) e.disabled=on; });
+  if($("btnSave")) $("btnSave").disabled=on;
+  if($("btnAddPhoto")) $("btnAddPhoto").disabled=on;
+}
+function askAuth(rec,mode,ok){
+  var m=$("lockModal"), t=(mode==="delete")?"تأكيد حذف يوم محفوظ":"اليوم ده محفوظ من أكتر من ساعتين";
+  $("lockTitle").textContent=t;
+  $("lockSub").textContent=(mode==="delete")?"الحذف محتاج كلمة السر.":"التعديل بعد ساعتين محتاج كلمة السر.";
+  $("lockErr").textContent=""; $("pwIn").value=""; $("pw1").value=""; $("pw2").value=""; $("recIn").value="";
+  m.hidden=false; pending=ok;
+  aGet().then(function(a){
+    var has=!!(a&&a.hash);
+    $("lockSet").hidden=has; $("lockAsk").hidden=!has; $("lockRec").hidden=true; $("lockReset").hidden=true;
+    if(!has){ $("lockSub").textContent="أول مرة: اعمل كلمة سر لليوم ده وللأيام القديمة."; }
+  });
+}
+function closeLock(cancelled){
+  $("lockModal").hidden=true;
+  if(cancelled){ pending=null; }
+}
+function unlockAndRun(){
+  if(pending){ var f=pending; pending=null; $("lockModal").hidden=true; lockForm(false); f(); }
 }
 
 /* ================= MONTHLY REPORT ================= */
@@ -925,6 +1030,36 @@ $("dateBtn").onclick=function(){ var i=$("f_date"); try{ if(i.showPicker){ i.sho
 $("dayPrev").onclick=function(){ setDate(shiftISO(st.date,-1)); };
 $("dayNext").onclick=function(){ setDate(shiftISO(st.date,1)); };
 $("btnNewDay").onclick=function(){ setDate(todayISO()); toast("جاهز لتسجيل يوم"); };
+$("lockCancel").onclick=function(){ closeLock(true); };
+$("pwSave").onclick=function(){
+  var a=$("pw1").value, b=$("pw2").value;
+  if(a.length<4){ $("lockErr").textContent="كلمة السر لازم 4 حروف أو أرقام على الأقل"; return; }
+  if(a!==b){ $("lockErr").textContent="الكلمتين مش زي بعض"; return; }
+  var code=makeRecovery();
+  $("lockErr").textContent="";
+  setPassword(a,code).then(function(){
+    $("lockSet").hidden=true; $("lockAsk").hidden=true; $("lockRec").hidden=false;
+    $("recCode").textContent=code;
+    $("recDone").onclick=function(){ unlockAndRun(); };
+  }).catch(function(){ $("lockErr").textContent="مش قادر أحفظ كلمة السر على الجهاز"; });
+};
+$("pwGo").onclick=function(){
+  var v=$("pwIn").value; if(!v) return;
+  checkPassword(v).then(function(ok){
+    if(ok){ unlockAndRun(); }
+    else { $("lockErr").textContent="كلمة السر غلط"; $("pwIn").value=""; }
+  });
+};
+$("pwForgot").onclick=function(){
+  $("lockAsk").hidden=true; $("lockReset").hidden=false; $("lockErr").textContent="";
+};
+$("recGo").onclick=function(){
+  checkRecovery($("recIn").value).then(function(ok){
+    if(!ok){ $("lockErr").textContent="كود الاستعادة غلط"; return; }
+    $("lockErr").textContent=""; $("lockReset").hidden=true; $("lockSet").hidden=false;
+    $("lockSub").textContent="اكتب كلمة سر جديدة";
+  });
+};
 $("tabEntry").onclick=function(){ tab("entry"); };
 $("tabHistory").onclick=function(){ tab("history"); };
 $("tabAttach").onclick=function(){ tab("attach"); };
