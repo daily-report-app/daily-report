@@ -160,6 +160,8 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .lgbox h2{margin:8px 0 4px;font-size:20px}
 .lgbox .tin{margin:8px 0}
 .lgbox .btn{width:100%}
+.lk{font-size:12px;color:#8A96A3;font-weight:400}
+input.locked,textarea.locked{background:#EEF1F4;color:#33414D;cursor:not-allowed}
 .lnkrow{display:flex;justify-content:space-between;align-items:center;margin:12px 0 0}
 .lnkrow>b{font-size:13px;color:#33414D}
 .lnkrow>.btn{padding:6px 16px;font-size:13px}
@@ -379,7 +381,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <div class="card">
         <h2>حركة الصندوق</h2>
         <div class="grid one" style="margin-bottom:10px">
-          <div class="field auto"><label for="f_prev">رصيد سابق</label>
+          <div class="field auto"><label for="f_prev">رصيد سابق <span class="lk">🔒 محسوب تلقائي</span></label>
             <div class="box"><input id="f_prev" inputmode="decimal" autocomplete="off" placeholder="0"><span class="unit">ج.م</span></div>
             <div class="sub" id="prevHint">—</div>
           </div>
@@ -658,6 +660,19 @@ function calc(v){
   var total=g("prev")+g("cash");
   var carry=total-g("refund")-g("expense")-g("deposit");
   return {sales:Math.round(sales*100)/100,total:Math.round(total*100)/100,carry:Math.round(carry*100)/100};
+}
+/* رصيد سابق is derived: each day's opening balance is the previous day's رصيد مرحل.
+   He decided it is computed and stored automatically and frozen, so the chain always follows. */
+function recomputeChain(){
+  var rs=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; });
+  var changed=[];
+  rs.forEach(function(r,i){
+    var want=(i? calc(rs[i-1]).carry : 0);
+    want=Math.round((Number(want)||0)*100)/100;
+    if(Number(r.prev)!==want){ r.prev=want; changed.push(r.date); }
+  });
+  if(changed.length){ saveDB(); changed.forEach(function(d){ try{ markSynced(d,"new"); }catch(e){} }); }
+  return changed;
 }
 function recFor(iso){ for(var i=0;i<mem.records.length;i++) if(mem.records[i].date===iso) return mem.records[i]; return null; }
 /* a saved day whose opening balance was never entered shows the previous day's carry,
@@ -943,6 +958,7 @@ function pullDays(){
       var cur=recFor(String(row.date));
       if(cur && Number(cur.savedAt)<=Number(row.saved_at)) markSynced(String(row.date),"sent");
     });
+    try{ recomputeChain(); }catch(e){}
     if(added||updated){ mem.records.sort(function(a,b){ return a.date<b.date?-1:1; }); saveDB(); }
     return {added:added,updated:updated,seen:(rows||[]).length};
   });
@@ -1092,7 +1108,8 @@ function setDate(iso,keepValues){
     $("btnSaveLabel").textContent="حفظ وإصدار التقرير";
   }
   var cb2=carryBefore(iso);
-  if(!rec) $("prevHint").textContent=cb2.from?("تلقائي من رصيد مرحل يوم "+dmy(cb2.from)):"أول يوم مسجّل — اكتب الرصيد اللي في الدرج";
+  var ph=$("prevHint");
+  if(ph) ph.textContent=cb2.from?("محسوب تلقائي من رصيد مرحل يوم "+dmy(cb2.from)+" — مقفول"):"أول يوم مسجّل — الرصيد 0 ومقفول";
   $("editBanner").hidden=!st.editing;
   $("lockModal").hidden=true; pending=null;
   if(rec && needsAuth(rec)){
@@ -1213,6 +1230,8 @@ NUMF.forEach(function(k){
   var on=function(){ update(); queueDraft(); };
   el.addEventListener("input",on); el.addEventListener("change",on);
 });
+/* رصيد سابق is not typed any more: computed from the previous day and frozen */
+if($("f_prev")){ $("f_prev").readOnly=true; $("f_prev").setAttribute("aria-readonly","true"); $("f_prev").classList.add("locked"); }
 if($("f_notes")) $("f_notes").addEventListener("input",function(){ queueDraft(); });
 
 /* ================= REPORT IMAGE ================= */
@@ -1901,7 +1920,7 @@ function entryLoadToday(){
         if(!p) return;
         var fp=$("f_prev");
         if(fp && !String(fp.value||"").length){ fp.value=String(p.value); }
-        var h=$("prevHint"); if(h) h.textContent="تلقائي من رصيد مرحل يوم "+dmy(p.from);
+        var h=$("prevHint"); if(h) h.textContent="محسوب تلقائي من رصيد مرحل يوم "+dmy(p.from)+" — مقفول";
         update();
       });
     },function(){ mem.records=[]; saveDB(); setDate(d); });
@@ -2079,7 +2098,7 @@ function roBrand(){ return ROB||BRANCH; }
 function roBoss(){ return ROM||MANAGER; }
 function roDayHtml(rec,withBack){
   var c=calc(rec);
-  var rows=[["رصيد سابق",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
+  var rows=[["رصيد سابق (مقفول)",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
             ["اجمالي مبيعات",c.sales,"strong"],["مردود",rec.refund,""],["مصروفات",rec.expense,""],["الاجمالي",c.total,"strong"],
             ["رصيد تم توريده",rec.deposit,""],["رصيد مرحل",c.carry,"strong"]];
   var html='<div class="band"><h1>تقرير المبيعات وحركة الصندوق اليومي</h1><p>'+roBrand()+'</p></div>';
@@ -2451,6 +2470,7 @@ function save(){
   if(!found) mem.records.push(rec);
   mem.records.sort(function(a,b){ return a.date<b.date?-1:1; });
   mem.draft=null; saveDB();
+  try{ recomputeChain(); }catch(e){}
   st.editing=true; $("btnSaveLabel").textContent="حفظ التعديلات";
   showReport(rec); update(); toast("تم الحفظ ✓");
   markSynced(st.date,"new");
@@ -2511,6 +2531,7 @@ function boot(){
   var lg=$("lockGate"); if(lg) lg.hidden=false;
   gateCheck();
   loadDB();
+  try{ recomputeChain(); }catch(e){}
   var d=mem.draft;
   if(d && d.date){ setDate(d.date); if(!recFor(d.date) && d.v) writeForm(d.v); update(); }
   else setDate(todayISO());
