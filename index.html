@@ -626,6 +626,10 @@ body:has(#sheet:not([hidden])) #syncBadge{display:none}</style>
 var BRANCH="فرع احمد ماهر (حريمي)";
 try{document.getElementById("branchSub").textContent=BRANCH;}catch(e){}
 var MANAGER="مدير الفرع / كريم ابو عمر";
+/* ساعة إغلاق الفرع (0-24). بعد نص الليل وقبل الساعة دي، يوم العمل هو اليوم اللي فات.
+   الافتراضي 3 (يعني لحد 3 الفجر التقرير بيتسجل على اليوم اللي قبله).
+   تقدر تغيّرها على أي جهاز من غير تعديل الكود: localStorage ← "dr-close-hour" = 0..23 */
+var CLOSE_HOUR=3;
 var KEY="daily-report-v1";
 var NUMF=["prev","cash","visa","insta","vodafone","sanad","refund","expense","deposit"];
 var WD=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
@@ -649,6 +653,15 @@ function saveDB(){
 /* ---------- helpers ---------- */
 function isoOf(d){ var m=d.getMonth()+1,day=d.getDate(); return d.getFullYear()+"-"+("0"+m).slice(-2)+"-"+("0"+day).slice(-2); }
 function todayISO(){ return isoOf(new Date()); }
+/* ===== يوم العمل: قاعدة واحدة لكل الحالات ===== */
+function closeHour(){ try{ var raw=localStorage.getItem("dr-close-hour"); if(raw!==null&&String(raw).replace(/\s/g,"")!==""){ var v=Number(raw); if(isFinite(v)&&v>=0&&v<=23) return v; } }catch(e){} return CLOSE_HOUR; }
+function bizISO(){ var n=new Date(); if(n.getHours()<closeHour()){ var y=new Date(n.getTime()); y.setDate(y.getDate()-1); return isoOf(y); } return isoOf(n); }
+function lastWorkISO(){ try{ var v=localStorage.getItem("dr-lastday")||""; return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:""; }catch(e){ return ""; } }
+function rememberDay(iso){ try{ if(/^\d{4}-\d{2}-\d{2}$/.test(String(iso||""))) localStorage.setItem("dr-lastday",iso); }catch(e){} }
+/* الحالة 1: جهاز اشتغل قبل كده → يفتح على آخر يوم اشتغل عليه (مهما كان ساعة الجهاز).
+   الحالة 2: جهاز جديد أو متفضي → يوم عمل الفرع مش يوم التقويم.
+   اليوم مبيرجعش لورا لوحده: لو آخر يوم قديم، بيفتح على يوم العمل الحالي عشان مايتكتبش فوق يوم محفوظ. */
+function openISO(){ var b=bizISO(), l=lastWorkISO(); return (l && l>b)?l:b; }
 function parseISO(s){ var p=(s||"").split("-"); return new Date(+p[0],(+p[1])-1,+p[2],12,0,0); }
 function dmy(iso){ var d=parseISO(iso); return d.getDate()+"/"+(d.getMonth()+1)+"/"+d.getFullYear(); }
 function wd(iso){ return WD[parseISO(iso).getDay()]; }
@@ -1139,6 +1152,7 @@ function resolvePrev(iso){
   if(fp) fp.value=String(num(cb.value));
 }
 function setDate(iso,keepValues){
+  rememberDay(iso);
   st.date=iso; $("f_date").value=iso; $("dateText").textContent=dmy(iso); $("weekday").textContent=wd(iso);
   var rec=recFor(iso);
   if(rec){ st.editing=true; writeForm(rec); $("btnSaveLabel").textContent="حفظ التعديلات";
@@ -2040,9 +2054,9 @@ function entryLink(k){
   return base+"#e="+encodeURIComponent(k);
 }
 function entryPushDay(d){
-  var body={p_key:ENTRY.key,p_payload:{prev:d.prev,cash:d.cash,visa:d.visa,insta:d.insta,vodafone:d.vodafone,
+  var body={p_key:ENTRY.key,p_date:entryTodayISO(),p_payload:{branch:BRANCH,prev:d.prev,cash:d.cash,visa:d.visa,insta:d.insta,vodafone:d.vodafone,
     sanad:d.sanad,refund:d.refund,expense:d.expense,deposit:d.deposit,notes:d.notes}};
-  return fetch(SB.url+"/rest/v1/rpc/entry_upsert_day",{method:"POST",
+  return fetch(SB.url+"/rest/v1/rpc/entry_upsert_day_at",{method:"POST",
     headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify(body)})
     .then(function(r){ return r.text().then(function(t){
       if(!r.ok) throw new Error("entry"+r.status);
@@ -2053,8 +2067,8 @@ function entryPushDay(d){
 }
 /* only yesterday's carry comes back from the server, nothing else */
 function entryPrevCarry(){
-  return fetch(SB.url+"/rest/v1/rpc/entry_prev_carry",{method:"POST",
-    headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify({p_key:(ENTRY&&ENTRY.key)||""})})
+  return fetch(SB.url+"/rest/v1/rpc/entry_prev_carry_at",{method:"POST",
+    headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify({p_key:(ENTRY&&ENTRY.key)||"",p_date:entryTodayISO()})})
     .then(function(r){ return r.ok?r.json():null; })
     .then(function(o){
       if(!o) return {ok:false};
@@ -2064,6 +2078,7 @@ function entryPrevCarry(){
 }
 function entryLoadToday(){
   var d=entryTodayISO();
+  UNLOCKED[d]=1;
   var pending=function(t){ var fp=$("f_prev"); if(fp) fp.value=""; var h=$("prevHint"); if(h) h.textContent=t; };
   var apply=function(p){
     var fp=$("f_prev"), h=$("prevHint");
@@ -2096,15 +2111,14 @@ function entryLoadToday(){
       return loadCarry();
     });
 }
-function entryTodayISO(){ return todayISO(); }
+function entryTodayISO(){ return (ENTRY&&ENTRY.date)?ENTRY.date:openISO(); }
 function entryMode(key){
-  ENTRY={key:key||""};
-  ["btnSettings","btnSync","tabHistory","tabAttach","dayPrev","dayNext","photoCard","btnMonth","btnAllLink","btnNewDay","btnLink"].forEach(function(id){
+  ENTRY={key:key||"",date:openISO()};
+  ["btnSettings","btnSync","tabHistory","tabAttach","photoCard","btnMonth","btnAllLink","btnNewDay","btnLink"].forEach(function(id){
     var e=$(id); if(e) e.style.display="none";
   });
   var seg=document.querySelector(".seg"); if(seg) seg.style.display="none";
-  var dt=$("dateBtn"); if(dt) dt.onclick=null;
-  var hint=$("dateHint"); if(hint) hint.textContent="اللينك ده بيسجل يوم النهارده بس — التاريخ مش بيتغير.";
+  var hint=$("dateHint"); if(hint) hint.textContent="التاريخ مش بيتحرك لوحده — غيّره بالسهم أو من التاريخ لو اليوم مختلف.";
   document.title="تسجيل يوم — مسؤول الفرع";
   var sub=$("branchSub"); if(sub) sub.textContent=(sub.textContent||"")+" — تسجيل اليوم";
   var bl=$("btnSaveLabel"); if(bl) bl.textContent="حفظ اليوم";
@@ -2113,6 +2127,9 @@ function entryMode(key){
   UNLOCKED[entryTodayISO()]=1;
   loadDB();
   tab("entry");
+  if($("dayPrev")) $("dayPrev").onclick=function(){ goDate(shiftISO(entryTodayISO(),-1)); };
+  if($("dayNext")) $("dayNext").onclick=function(){ goDate(shiftISO(entryTodayISO(),1)); };
+  if($("dateBtn")) $("dateBtn").onclick=function(){ var i=$("f_date"); try{ if(i.showPicker){ i.showPicker(); return; } }catch(e){} i.focus(); i.click(); };
   if(!ENTRY.key){
     var b=$("btnSave"); if(b){ b.disabled=true; b.textContent="اللينك ناقص"; }
     toastStay("اللينك ناقص — اطلب لينك مسؤول الفرع من صاحب المحل",8000);
@@ -2152,7 +2169,7 @@ function entPhotoSetup(){
 }
 function entRender(){
   var box=$("entThumbs"); if(!box) return;
-  entRpc("entry_list_photos",{}).then(function(rows){
+  entRpc("entry_list_photos_at",{p_date:entryTodayISO()}).then(function(rows){
     var list=Array.isArray(rows)?rows:[];
     if($("entPhotoCount")) $("entPhotoCount").textContent=list.length?("("+list.length+" صورة)"):"";
     box.innerHTML="";
@@ -2164,7 +2181,7 @@ function entRender(){
       b.onclick=function(ev){
         ev.stopPropagation();
         var go=function(){
-          entRpc("entry_del_photo",{p_id:it.id}).then(function(r){
+          entRpc("entry_del_photo_at",{p_id:it.id,p_date:entryTodayISO()}).then(function(r){
             if(r&&r.deleted){
               fetch(SB.url+"/storage/v1/object/photos/"+it.path,{method:"DELETE",headers:entHdr()}).catch(function(){});
               toast("تم حذف الصورة"); entRender();
@@ -2187,7 +2204,7 @@ function entAddFiles(files){
         var pth=today+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
         return fetch(SB.url+"/storage/v1/object/photos/"+pth,{method:"POST",headers:entHdr({"Content-Type":"image/jpeg"}),body:sh.blob})
           .then(function(r){ if(!r.ok) throw new Error("up"+r.status);
-            return entRpc("entry_add_photo",{p_path:pth,p_name:String(f.name||"").slice(0,60),p_ts:Date.now()}); })
+            return entRpc("entry_add_photo_at",{p_path:pth,p_name:String(f.name||"").slice(0,60),p_ts:Date.now(),p_date:today}); })
           .then(function(){ done++; });
       });
     });
@@ -2658,10 +2675,18 @@ $("linkShare").onclick=function(){
   else $("permCopy").click();
 };
 
+/* كل تغيير للتاريخ بيدخل من هنا: السهم، أو منتقي التاريخ، أو زرار يوم جديد. مفيش تغيير تلقائي. */
+function goDate(iso){
+  if(!iso) return;
+  if(ENTRY){ ENTRY.date=iso; UNLOCKED[iso]=1; setDate(iso); entryLoadToday(); return; }
+  if(iso===st.date) return;
+  setDate(iso);
+}
 $("dateBtn").onclick=function(){ var i=$("f_date"); try{ if(i.showPicker){ i.showPicker(); return; } }catch(e){} i.focus(); i.click(); };
-$("dayPrev").onclick=function(){ setDate(shiftISO(st.date,-1)); };
-$("dayNext").onclick=function(){ setDate(shiftISO(st.date,1)); };
-$("btnNewDay").onclick=function(){ setDate(todayISO()); toast("جاهز لتسجيل يوم"); };
+$("f_date").onchange=function(){ var v=String(this.value||""); if(v && v!==st.date) goDate(v); };
+$("dayPrev").onclick=function(){ goDate(shiftISO(st.date,-1)); };
+$("dayNext").onclick=function(){ goDate(shiftISO(st.date,1)); };
+$("btnNewDay").onclick=function(){ goDate(bizISO()); toast("جاهز لتسجيل يوم"); };
 $("lockCancel").onclick=function(){ closeLock(true); };
 $("lockChk").onchange=function(){ $("recDone").disabled=!this.checked; };
 $("pwSave").onclick=function(){
