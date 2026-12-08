@@ -593,6 +593,10 @@ function toast(msg){
   var t=$("toast"); t.textContent=msg; t.classList.add("on");
   clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove("on")},2100);
 }
+function toastStay(msg,ms){
+  var t=$("toast"); t.textContent=msg; t.classList.add("on");
+  clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove("on")},ms||7000);
+}
 
 /* ---------- state ---------- */
 var st={date:todayISO(),editing:false};
@@ -717,6 +721,41 @@ function pushDay(d){
   });
 }
 var BACKEND={pushDay:pushDay,fetchKey:sbFetchKey};
+
+/* ===== one-time per-device migration: send the days already saved here ===== */
+function sbServerDays(){
+  return fetch(SB.url+"/rest/v1/days?select=date,saved_at",{headers:sbHdr()}).then(function(r){
+    if(!r.ok) throw new Error("list"+r.status);
+    return r.json();
+  });
+}
+function migMsg(n){
+  if(!n) return "كل الأيام اللي على الجهاز كانت مرفوعة بالفعل ✓";
+  if(n===1) return "تم رفع يوم واحد على السيرفر ✓ — صور اليوم هتترفع لوحدها بعدين";
+  return "تم رفع "+n+" أيام على السيرفر ✓ — صور الأيام دي هتترفع لوحدها بعدين";
+}
+function migrateDays(){
+  var flag="dr-migrated";
+  try{ if(localStorage.getItem(flag)) return Promise.resolve({skipped:true}); }catch(e){}
+  var local=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; });
+  if(!local.length){ try{ localStorage.setItem(flag,"empty"); }catch(e){} return Promise.resolve({empty:true,sent:0}); }
+  return sbEnsureKey().then(sbServerDays).then(function(server){
+    var have={}; (server||[]).forEach(function(r){ have[r.date]=Number(r.saved_at)||0; });
+    var todo=local.filter(function(r){ return !(r.date in have) || (Number(r.savedAt)||0) > have[r.date]; });
+    var sent=0,failed=0;
+    var chain=Promise.resolve();
+    todo.forEach(function(r){
+      chain=chain.then(function(){
+        return BACKEND.pushDay(r).then(function(){ markSynced(r.date,"sent"); sent++; updateSyncBadge(); })
+          .catch(function(){ markSynced(r.date,"fail"); failed++; updateSyncBadge(); });
+      });
+    });
+    return chain.then(function(){
+      if(!failed){ try{ localStorage.setItem(flag,String(Date.now())); }catch(e){} }
+      return {sent:sent,failed:failed,seen:local.length};
+    });
+  });
+}
 function syncState(){ try{ return JSON.parse(localStorage.getItem("dr-sync")||"{}")||{}; }catch(e){ return {}; } }
 function markSynced(date,state){ var s=syncState(); s[date]={state:state,at:Date.now()}; try{ localStorage.setItem("dr-sync",JSON.stringify(s)); }catch(e){} }
 function pendingSync(){
@@ -1702,6 +1741,11 @@ function boot(){
   renderPhotos();
   try{ showPendingRec(); }catch(e){}
   try{ updateSyncBadge(); }catch(e){}
+  setTimeout(function(){
+    migrateDays().then(function(r){
+      if(r && !r.skipped && !r.empty) toastStay(migMsg(r.sent),8000);
+    }).catch(function(){});
+  },1200);
 }
 var booted=false;
 function bootOnce(){ if(booted) return; booted=true; try{ boot(); }catch(e){} }
