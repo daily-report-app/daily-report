@@ -169,6 +169,9 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .lockcard .err{color:#B3261E;font-size:13px;min-height:18px;margin:8px 0 0}
 .reccode{font-size:22px;font-weight:700;letter-spacing:2px;color:#8C1D40;text-align:center;background:#FBEDF2;border-radius:12px;padding:12px;margin:8px 0;font-variant-numeric:tabular-nums}
 .rov{min-height:100vh;background:#F4F5F7;padding:14px 14px 40px}
+.lockcard .recconf{display:flex;align-items:center;gap:9px;font-size:14px;color:#17222B;margin:12px 0 6px;text-align:right}
+.lockcard .recconf input{width:22px;height:22px;accent-color:#8C1D40}
+#recDone[disabled]{opacity:.45}
 .rov .band{background:#8C1D40;color:#fff;border-radius:16px;padding:16px;text-align:center;margin-bottom:12px}
 .rov .band h1{margin:0;font-size:18px;font-weight:700}
 .rov .band p{margin:6px 0 0;font-size:13px;opacity:.92}
@@ -332,9 +335,10 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
       <button class="btn" id="pwSave" type="button">حفظ كلمة السر</button>
     </div>
     <div id="lockRec" hidden>
-      <p class="hint">كود الاستعادة — اكتبه على ورق واحفظه. مش هيظهر تاني.</p>
+      <p class="hint">كود الاستعادة — اكتبه على ورق واحفظه. مش هيظهر تاني، وهو الطريقة الوحيدة ترجع بيها تعدّل الأيام القديمة لو نسيت كلمة السر.</p>
       <div class="reccode" id="recCode">—</div>
-      <button class="btn" id="recDone" type="button">كتبته وحفظته</button>
+      <label class="recconf"><input type="checkbox" id="lockChk"> <span>حفظت الكود في مكان آمن</span></label>
+      <button class="btn" id="recDone" type="button" disabled>كتبته وحفظته</button>
     </div>
     <div id="lockAsk">
       <input type="password" id="pwIn" placeholder="كلمة السر" autocomplete="current-password">
@@ -865,7 +869,7 @@ function askAuth(rec,mode,ok){
   m.hidden=false; pending=ok;
   aGet().then(function(a){
     var has=!!(a&&a.hash);
-    $("lockSet").hidden=has; $("lockAsk").hidden=!has; $("lockRec").hidden=true; $("lockReset").hidden=true;
+    $("lockSet").hidden=has; $("lockAsk").hidden=!has; $("lockRec").hidden=true; $("lockReset").hidden=true; $("lockCancel").hidden=false;
     if(!has){ $("lockSub").textContent="أول مرة: اعمل كلمة سر لليوم ده وللأيام القديمة."; }
   });
 }
@@ -875,6 +879,26 @@ function closeLock(cancelled){
 }
 function unlockAndRun(){
   if(pending){ var f=pending; pending=null; $("lockModal").hidden=true; lockForm(false); f(); }
+  else { $("lockModal").hidden=true; lockForm(false); }
+}
+function showRec(code){
+  $("lockTitle").textContent="كود الاستعادة";
+  $("lockSub").textContent="الكود ده هو الطريقة الوحيدة ترجع بيها تعدّل الأيام القديمة لو نسيت كلمة السر. مفيش نسخة تانية منه.";
+  $("lockSet").hidden=true; $("lockAsk").hidden=true; $("lockReset").hidden=true;
+  $("lockRec").hidden=false; $("recCode").textContent=code;
+  $("lockChk").checked=false; $("recDone").disabled=true;
+  $("lockCancel").hidden=true; $("lockErr").textContent="";
+  $("lockModal").hidden=false;
+}
+function showPendingRec(){
+  var code=null; try{ code=localStorage.getItem("dr-pending-rec"); }catch(e){}
+  if(!code) return false;
+  showRec(code); pending=null;
+  $("recDone").onclick=function(){
+    try{ localStorage.removeItem("dr-pending-rec"); }catch(e){}
+    $("lockCancel").hidden=false; $("lockModal").hidden=true;
+  };
+  return true;
 }
 
 /* ================= MONTHLY REPORT ================= */
@@ -1042,6 +1066,7 @@ $("dayPrev").onclick=function(){ setDate(shiftISO(st.date,-1)); };
 $("dayNext").onclick=function(){ setDate(shiftISO(st.date,1)); };
 $("btnNewDay").onclick=function(){ setDate(todayISO()); toast("جاهز لتسجيل يوم"); };
 $("lockCancel").onclick=function(){ closeLock(true); };
+$("lockChk").onchange=function(){ $("recDone").disabled=!this.checked; };
 $("pwSave").onclick=function(){
   var a=$("pw1").value, b=$("pw2").value;
   if(a.length<4){ $("lockErr").textContent="كلمة السر لازم 4 حروف أو أرقام على الأقل"; return; }
@@ -1049,9 +1074,13 @@ $("pwSave").onclick=function(){
   var code=makeRecovery();
   $("lockErr").textContent="";
   setPassword(a,code).then(function(){
-    $("lockSet").hidden=true; $("lockAsk").hidden=true; $("lockRec").hidden=false;
-    $("recCode").textContent=code;
-    $("recDone").onclick=function(){ unlockAndRun(); };
+    try{ localStorage.setItem("dr-pending-rec",code); }catch(e){}
+    showRec(code);
+    $("recDone").onclick=function(){
+      try{ localStorage.removeItem("dr-pending-rec"); }catch(e){}
+      $("lockCancel").hidden=false;
+      unlockAndRun();
+    };
   }).catch(function(){ $("lockErr").textContent="مش قادر أحفظ كلمة السر على الجهاز"; });
 };
 $("pwGo").onclick=function(){
@@ -1100,6 +1129,7 @@ function boot(){
   else setDate(todayISO());
   if(curTab==="entry"){ $("actionbar").style.display=""; }
   renderPhotos();
+  try{ showPendingRec(); }catch(e){}
 }
 var booted=false;
 function bootOnce(){ if(booted) return; booted=true; try{ boot(); }catch(e){} }
