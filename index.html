@@ -899,7 +899,7 @@ function cloudPhotos(date){
   if(!BACKEND||!BACKEND.pushDay) return Promise.resolve([]);
   var want=String(date);
   return fetch(SB.url+"/rest/v1/photos?select=date,ts,name,path&date=eq."+encodeURIComponent(want)+"&order=ts",{headers:sbHdr()})
-    .then(function(r){ return r.ok?r.json():[]; })
+    .then(function(r){ if(!r.ok) throw new Error("ph"+r.status); return r.json(); })
     .then(function(rows){
       /* a photo belongs to exactly one date: its own row date and its own folder must both equal that day */
       return (rows||[]).filter(function(x){
@@ -907,7 +907,7 @@ function cloudPhotos(date){
       }).map(function(x){
         return {ts:Number(x.ts)||0,name:String(x.name||""),url:SB.url+"/storage/v1/object/public/photos/"+x.path,cloud:true};
       });
-    }).catch(function(){ return []; });
+    });
 }
 function syncState(){ try{ return JSON.parse(localStorage.getItem("dr-sync")||"{}")||{}; }catch(e){ return {}; } }
 function markSynced(date,state){ var s=syncState(); s[date]={state:state,at:Date.now()}; try{ localStorage.setItem("dr-sync",JSON.stringify(s)); }catch(e){} }
@@ -949,7 +949,7 @@ function updateSyncBadge(){
 function renderPhotos(){
   var box=$("photoThumbs"); if(!box) return;
   var date=st.date;
-  Promise.all([pList(date),cloudPhotos(date)]).then(function(res){
+  Promise.all([pList(date).catch(function(){return [];}),cloudPhotos(date).catch(function(){return [];})]).then(function(res){
     if(date!==st.date) return;
     var items=res[0]||[], far=res[1]||[];
     PURLS.forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}}); PURLS=[];
@@ -1032,7 +1032,7 @@ var ATTSEQ=0;
 function renderAttach(){
   var host=$("attachList"); if(!host) return;
   var date=st.date, seq=++ATTSEQ;
-  Promise.all([pList(date), cloudPhotos(date)]).then(function(res){
+  Promise.all([pList(date).catch(function(){return [];}), cloudPhotos(date).catch(function(){return [];})]).then(function(res){
     if(seq!==ATTSEQ || date!==st.date) return;
     var items=(res[0]||[]).filter(function(x){ return String(x.date)===date; });
     var far=(res[1]||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; });
@@ -1365,11 +1365,19 @@ function fillDayPhotos(date){
   var seq=++DVSEQ; DVOPEN=date;
   DVURLS.forEach(function(u){ try{ URL.revokeObjectURL(u); }catch(e){} }); DVURLS=[];
   box.innerHTML='<span class="ropempty">بجيب الصور…</span>';
-  Promise.all([pList(date),cloudPhotos(date)]).then(function(res){
+  Promise.all([pList(date).catch(function(){return [];}),
+              cloudPhotos(date).then(function(l){ return {ok:true,list:l||[]}; },function(){ return {ok:false,list:[]}; })]).then(function(res){
     if(seq!==DVSEQ || DVOPEN!==date) return;
     var items=(res[0]||[]).filter(function(x){ return String(x.date)===date; });
-    var far=(res[1]||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; });
-    if(!items.length && !far.length){ box.innerHTML='<span class="ropempty">مفيش مرفقات لليوم ده.</span>'; return; }
+    var far=(res[1].list||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; });
+    var lb=document.querySelector(".dvpht");
+    if(lb) lb.textContent="المرفقات"+((items.length+far.length)?(" ("+(items.length+far.length)+")"):"");
+    if(!items.length && !far.length){
+      box.innerHTML=res[1].ok
+        ? '<span class="ropempty">مفيش مرفقات لليوم ده.</span>'
+        : '<span class="ropempty">مش قادر أجيب الصور من السيرفر دلوقتي — اضغط مزامنة أو افتح اليوم تاني.</span>';
+      return;
+    }
     box.innerHTML="";
     items.forEach(function(it){
       var d=document.createElement("div"); d.className="thumb";
@@ -1607,24 +1615,6 @@ function managementMode(){
   var go=(typeof pullDays==="function")?pullDays():Promise.reject();
   go.then(paint, fail).catch(fail);
 }
-function showBadLink(){
-  var host=$("roView");
-  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
-  host.hidden=false; document.title="رابط غير صالح";
-  host.innerHTML='<div class="bad"><b>الرابط غير صالح</b><p>الرابط ده مش كامل أو اتغيّر. اطلب من الفرع يبعته تاني من التطبيق.</p></div>';
-}
-function showShared(txt){
-  var host=$("roView");
-  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
-  host.hidden=false;
-  var rec=null;
-  try{ rec=decDay(txt); }catch(e){ rec=null; }
-  if(!rec){ showBadLink(); return; }
-  document.title="تقرير "+dmy(rec.date);
-  host.innerHTML=roDayHtml(rec,false);
-}
-
-
 /* ================= SETTINGS / NAMES ================= */
 function pendingPhotos(){
   return pAll().then(function(list){ return (list||[]).filter(function(x){ return !x.up; }).length; },function(){ return 0; });
@@ -1861,25 +1851,6 @@ function stampTxt(ts){
   if(!ts||!isFinite(d.getTime())) return "";
   var h=d.getHours(), ap=h<12?"ص":"م", h12=h%12; if(h12===0) h12=12;
   return dmy(isoOf(d))+" · "+h12+":"+("0"+d.getMinutes()).slice(-2)+" "+ap;
-}
-function encAll(){
-  var recs=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; });
-  var json=JSON.stringify({b:BRANCH,m:MANAGER,t:Date.now(),r:packRows(recs)});
-  return Promise.resolve(location.origin+location.pathname+"#l=j"+b64u(json));
-}
-function decAll(txt){
-  var t=String(txt||"");
-  function fin(str){ var o=JSON.parse(str); ROB=o.b||null; ROM=o.m||null; ROT=o.t||null; return unpackRows(o.r); }
-  if(t.charAt(0)==="j"){ try{ return Promise.resolve(fin(ub64u(t.slice(1)))); }catch(e){ return Promise.reject(e); } }
-  if(t.charAt(0)==="z"){
-    if(!window.DecompressionStream) return Promise.reject(new Error("nodecomp"));
-    try{
-      var ds=new DecompressionStream("deflate-raw");
-      var w=ds.writable.getWriter(); w.write(b64Bin(t.slice(1))); w.close();
-      return new Response(ds.readable).text().then(fin);
-    }catch(e){ return Promise.reject(e); }
-  }
-  return Promise.reject(new Error("bad"));
 }
 function roBrand(){ return ROB||BRANCH; }
 function roBoss(){ return ROM||MANAGER; }
@@ -2149,13 +2120,17 @@ function showDayPhotos(rec){
   document.getElementById("roPClose").onclick=function(){ host.hidden=true; host.innerHTML=""; };
   host.onclick=function(ev){ if(ev.target===host){ host.hidden=true; host.innerHTML=""; } };
   var seq=++ROSEQ, want=rec.date;
-  var getP=(typeof cloudPhotos==="function")?cloudPhotos(rec.date):Promise.resolve([]);
-  getP.then(function(list){
+  var getP=(typeof cloudPhotos==="function")?cloudPhotos(rec.date).then(function(l){return {ok:true,list:l||[]};},function(){return {ok:false,list:[]};}):Promise.resolve({ok:true,list:[]});
+  getP.then(function(res){
     if(seq!==ROSEQ) return;
+    var list=res.list;
     var g=document.getElementById("roPG"); if(!g) return;
     list=(list||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+want+"/")>=0; });
     if(!list.length){
-      g.innerHTML=""; var n=document.getElementById("roPNote"); if(n) n.hidden=false;
+      g.innerHTML=""; var n=document.getElementById("roPNote"); if(n){
+        n.hidden=false;
+        n.textContent=res.ok?"اليوم ده مفيش ليه مرفقات.":"مش قادر أجيب الصور من السيرفر دلوقتي — جرّب تاني بعد شوية.";
+      }
       return;
     }
     g.innerHTML="";
@@ -2262,12 +2237,9 @@ function save(){
 
 function boot(){
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
-  var hm=/^#v=(.*)$/.exec(location.hash||"");
-  if(hm){ showShared(hm[1]); return; }
-  var lm=/^#l=(.*)$/.exec(location.hash||"");
-  if(lm){
-    decAll(lm[1]).then(function(recs){ if(recs&&recs.length) showList(recs); else showBadLink(); })
-      .catch(function(){ showBadLink(); });
+  /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
+  if(/^#(l|v)=/.test(location.hash||"")){
+    try{ location.replace(location.origin+"/#m"); }catch(e){ location.hash="#m"; }
     return;
   }
   loadDB();
