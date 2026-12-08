@@ -150,7 +150,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
       <div class="logo"><svg viewBox="0 0 24 24"><path d="M6 2h12a2 2 0 0 1 2 2v18l-3-2-3 2-3-2-3 2-3-2V4a2 2 0 0 1 2-2zm2 5v2h8V7H8zm0 4v2h8v-2H8zm0 4v2h5v-2H8z"/></svg></div>
       <div class="titles">
         <h1>تقرير المبيعات وحركة الصندوق</h1>
-        <p>فرع احمد ماهر (حريصي)</p>
+        <p id="branchSub"></p>
       </div>
     </div>
     <div class="seg" role="tablist">
@@ -261,7 +261,8 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 <script>
 (function(){
 "use strict";
-var BRANCH="فرع احمد ماهر (حريصي)";
+var BRANCH="فرع احمد ماهر (حريمي)";
+try{document.getElementById("branchSub").textContent=BRANCH;}catch(e){}
 var MANAGER="مدير الفرع / كريم ابو عمر";
 var KEY="daily-report-v1";
 var NUMF=["prev","cash","visa","insta","vodafone","refund","expense","deposit"];
@@ -418,7 +419,7 @@ function reportCanvas(rec,scale){
   c.fillStyle="#fff"; c.textAlign="center";
   var t1="تقرير المبيعات وحركة الصندوق اليومي";
   c.font="700 "+fit(c,t1,CW-70,38,"700")+"px "+F; c.fillText(t1,W/2,M+42);
-  c.font="400 23px "+F; c.globalAlpha=.92; c.fillText("فرع احمد ماهر (حريصي)",W/2,M+82); c.globalAlpha=1;
+  c.font="400 23px "+F; c.globalAlpha=.92; c.fillText(BRANCH,W/2,M+82); c.globalAlpha=1;
   /* day + date band */
   c.fillStyle=SOFT; c.fillRect(M,M+108,CW,66);
   c.fillStyle=BRAND; c.textAlign="right"; c.font="700 26px "+F;
@@ -482,7 +483,7 @@ function reportCanvas(rec,scale){
 function textVersion(rec){
   var c=calc(rec),L=[];
   L.push("تقرير المبيعات وحركة الصندوق اليومي");
-  L.push("فرع احمد ماهر (حريصي)");
+  L.push(BRANCH);
   L.push("اليوم / "+wd(rec.date)+"   —   "+dmy(rec.date));
   L.push("");
   L.push("رصيد سابق: "+fmt(rec.prev));
@@ -580,7 +581,7 @@ function renderHistory(){
 
 /* ================= DASHBOARD (demo data) ================= */
 var DEMO=[
-  {name:"فرع احمد ماهر (حريصي)",mgr:"كريم ابو عمر",prev:50,cash:1780,visa:1880,insta:0,vodafone:0,refund:0,expense:0,deposit:0,status:"ok",time:"10:12 م"},
+  {name:"فرع احمد ماهر (حريمي)",mgr:"كريم ابو عمر",prev:50,cash:1780,visa:1880,insta:0,vodafone:0,refund:0,expense:0,deposit:0,status:"ok",time:"10:12 م"},
   {name:"فرع المشاية",mgr:"محمد سعيد",prev:1200,cash:3140,visa:2260,insta:540,vodafone:180,refund:120,expense:350,deposit:2000,status:"ok",time:"10:41 م"},
   {name:"فرع شارع الجيش",mgr:"هشام فتحي",prev:800,cash:2050,visa:1420,insta:0,vodafone:0,refund:0,expense:210,deposit:1500,status:"late",time:"9:05 م"},
   {name:"فرع توريل",mgr:"احمد سمير",prev:300,cash:980,visa:760,insta:120,vodafone:0,refund:60,expense:0,deposit:0,status:"ok",time:"11:02 م"},
