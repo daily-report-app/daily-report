@@ -1076,6 +1076,7 @@ function setDate(iso,keepValues){
     var sp=shownPrev(rec);
     if(sp.auto){ var fp0=$("f_prev"); if(fp0) fp0.value=String(sp.value);
       $("prevHint").textContent="تلقائي من رصيد مرحل يوم "+dmy(sp.from)+" — اليوم ده محفوظ من غير رصيد سابق"; }
+    else { var ph0=$("prevHint"); if(ph0) ph0.textContent="رصيد سابق محفوظ في اليوم ده"; }
   }
   else{
     st.editing=false;
