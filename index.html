@@ -556,6 +556,11 @@ main{padding:14px 14px 190px;background:var(--bg)}
 .ropg a{display:block}
 .ropg img{width:100%;height:100px;object-fit:cover;border-radius:10px;border:1px solid #E7DDE1;display:block}
 .ropempty{color:#5A6B78;font-size:13.5px;margin:6px 0 0}
+.dvphwrap{margin-top:14px;border-top:1px solid #F0E7EA;padding-top:10px}
+.dvpht{display:block;font:700 14px/1.2 AppArabic,system-ui,sans-serif;color:#271614;margin-bottom:8px}
+.dvph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dvph .thumb{position:relative;border-radius:10px;overflow:hidden;border:1px solid #E7DDE1;background:#F7F8FA;cursor:zoom-in}
+.dvph .thumb img{width:100%;height:96px;object-fit:cover;display:block}
 .dlchoice{display:flex;flex-direction:column;gap:8px}
 .dlchoice button{display:flex;flex-direction:column;gap:3px;text-align:right;border:1.5px solid #EFE3E8;background:#fff;border-radius:12px;padding:11px 13px;font:inherit;cursor:pointer}
 .dlchoice button b{font-size:15px;color:#271614}
@@ -1310,6 +1315,7 @@ function dayViewHtml(rec){
   dayViewRows(rec).forEach(function(r){ html+='<tr class="'+r[2]+'"><td>'+r[0]+'</td><td>'+fmt(r[1])+' ج.م</td></tr>'; });
   html+='</table>';
   if(rec.notes) html+='<p style="margin:12px 0 0;color:#7A6B6E;font-size:13px">ملاحظات: '+String(rec.notes).replace(/[<>&]/g,"")+'</p>';
+  html+='<div class="dvphwrap"><b class="dvpht">المرفقات</b><div class="dvph" id="dvPhotos"><span class="ropempty">بجيب الصور…</span></div></div>';
   html+='<div class="foot">'+MANAGER+'</div></div>';
   html+='<div class="robtns"><button class="btn ghost" id="dvBack" type="button">‹ رجوع</button>'+
         '<button class="btn" id="dvEdit" type="button">تعديل</button></div>';
@@ -1321,11 +1327,37 @@ function openDayView(rec,backTab){
   h.hidden=false;
   h.scrollTop=0;
   var b=$("dvBack"); if(b) b.onclick=function(){ closeDayView(); if(backTab) tab(backTab); };
+  fillDayPhotos(rec.date);
   var e=$("dvEdit"); if(e) e.onclick=function(){
     if(needsAuth(rec)){
       askAuth(rec,"edit",function(){ UNLOCKED[rec.date]=1; lockForm(false); closeDayView(); setDate(rec.date); tab("entry"); });
     } else { closeDayView(); setDate(rec.date); tab("entry"); }
   };
+}
+var DVURLS=[];
+function fillDayPhotos(date){
+  var box=$("dvPhotos"); if(!box) return;
+  DVURLS.forEach(function(u){ try{ URL.revokeObjectURL(u); }catch(e){} }); DVURLS=[];
+  Promise.all([pList(date),cloudPhotos(date)]).then(function(res){
+    var items=res[0]||[], far=res[1]||[];
+    if(!items.length && !far.length){ box.innerHTML='<span class="ropempty">مفيش مرفقات لليوم ده.</span>'; return; }
+    box.innerHTML="";
+    items.forEach(function(it){
+      var d=document.createElement("div"); d.className="thumb";
+      var u=URL.createObjectURL(it.blob); DVURLS.push(u);
+      var im=document.createElement("img"); im.src=u; im.alt="مرفق";
+      d.appendChild(im);
+      d.onclick=function(){ try{ window.open(u,"_blank"); }catch(e){} };
+      box.appendChild(d);
+    });
+    far.forEach(function(it){
+      var d=document.createElement("div"); d.className="thumb";
+      var im=document.createElement("img"); im.src=it.url; im.alt="مرفق"; im.loading="lazy";
+      d.appendChild(im);
+      d.onclick=function(){ try{ window.open(it.url,"_blank"); }catch(e){} };
+      box.appendChild(d);
+    });
+  }).catch(function(){ box.innerHTML='<span class="ropempty">مش قادر أجيب الصور دلوقتي.</span>'; });
 }
 function closeDayView(){
   var h=$("dayView"); if(!h) return;
