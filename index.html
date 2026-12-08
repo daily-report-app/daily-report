@@ -1086,6 +1086,186 @@ function showShared(txt){
   host.innerHTML=roDayHtml(rec,false);
 }
 
+
+/* ================= SETTINGS / NAMES ================= */
+function loadNames(){
+  try{ var o=JSON.parse(localStorage.getItem("dr-names")||"null");
+    if(o){ if(o.branch) BRANCH=String(o.branch).slice(0,60); if(o.manager) MANAGER=String(o.manager).slice(0,60); }
+  }catch(e){}
+}
+function saveNames(b,m){ try{ localStorage.setItem("dr-names",JSON.stringify({branch:b,manager:m})); }catch(e){} }
+$("btnSettings").onclick=function(){ $("setBranch").value=BRANCH; $("setManager").value=MANAGER; $("setSheet").hidden=false; };
+$("setClose").onclick=function(){ $("setSheet").hidden=true; };
+$("btnSaveNames").onclick=function(){
+  var b=$("setBranch").value.trim(), m=$("setManager").value.trim();
+  if(!b||!m){ toast("اكتب اسم الفرع واسم المدير"); return; }
+  BRANCH=b; MANAGER=m; saveNames(b,m);
+  try{ $("branchSub").textContent=BRANCH; }catch(e){}
+  $("setSheet").hidden=true; toast("تم حفظ الأسماء ✓");
+};
+/* ---------- change password ---------- */
+function cpOpen(){
+  $("cpErr").textContent=""; $("cpOld").value=""; $("cpNew1").value=""; $("cpNew2").value=""; $("cpRec").value="";
+  $("cpRecWrap").hidden=true;
+  aGet().then(function(a){
+    var has=!!(a&&a.hash);
+    $("cpStep1").hidden=!has; $("cpStep2").hidden=has;
+    $("cpHint").textContent=has?"اكتب كلمة السر الحالية الأول.":"مفيش كلمة سر متسجلة — اعمل واحدة جديدة.";
+  });
+  $("setSheet").hidden=true; $("cpSheet").hidden=false;
+}
+$("btnChangePw").onclick=cpOpen;
+$("cpClose").onclick=function(){ $("cpSheet").hidden=true; };
+$("cpOldGo").onclick=function(){
+  var v=$("cpOld").value; if(!v){ $("cpErr").textContent="اكتب كلمة السر الحالية"; return; }
+  checkPassword(v).then(function(ok){
+    if(ok){ $("cpErr").textContent=""; $("cpStep1").hidden=true; $("cpStep2").hidden=false; }
+    else $("cpErr").textContent="كلمة السر الحالية غلط";
+  });
+};
+$("cpUseRec").onclick=function(){ $("cpRecWrap").hidden=false; };
+$("cpRecGo").onclick=function(){
+  var v=$("cpRec").value; if(!v){ $("cpErr").textContent="اكتب كود الاستعادة"; return; }
+  checkRecovery(v).then(function(ok){
+    if(ok){ $("cpErr").textContent=""; $("cpStep1").hidden=true; $("cpStep2").hidden=false; }
+    else $("cpErr").textContent="كود الاستعادة غلط";
+  });
+};
+$("cpSave").onclick=function(){
+  var a=$("cpNew1").value,b=$("cpNew2").value;
+  if(a.length<4){ $("cpErr").textContent="كلمة السر لازم 4 حروف أو أرقام على الأقل"; return; }
+  if(a!==b){ $("cpErr").textContent="الكلمتين مش زي بعض"; return; }
+  var code=makeRecovery();
+  setPassword(a,code).then(function(){
+    try{ localStorage.setItem("dr-pending-rec",code); }catch(e){}
+    $("cpSheet").hidden=true;
+    showRec(code);
+    $("recDone").onclick=function(){
+      try{ localStorage.removeItem("dr-pending-rec"); }catch(e){}
+      $("lockCancel").hidden=false; $("lockModal").hidden=true; lockForm(false);
+      toast("تم تغيير الباسورد ✓");
+    };
+  }).catch(function(){ $("cpErr").textContent="مش قادر أحفظ كلمة السر على الجهاز"; });
+};
+/* ================= ALL-DAYS READ-ONLY LINK ================= */
+var ROB=null, ROM=null;
+function b36(n){ n=Math.round((Number(n)||0)*100); var neg=n<0; n=Math.abs(n); return (neg?"-":"")+n.toString(36); }
+function ub36(t){ var st=String(t==null?"":t), neg=st.charAt(0)==="-"; var n=parseInt(neg?st.slice(1):st,36); if(!isFinite(n)) n=0; return (neg?-1:1)*(n/100); }
+function b64u(txt){ return btoa(unescape(encodeURIComponent(String(txt)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+function ub64u(txt){ var b=String(txt||"").replace(/-/g,"+").replace(/_/g,"/"); while(b.length%4) b+="="; return decodeURIComponent(escape(atob(b))); }
+function binB64(bytes){ var s="",i; for(i=0;i<bytes.length;i++) s+=String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+function b64Bin(txt){ var b=String(txt||"").replace(/-/g,"+").replace(/_/g,"/"); while(b.length%4) b+="="; var s=atob(b),a=new Uint8Array(s.length),i; for(i=0;i<s.length;i++) a[i]=s.charCodeAt(i); return a; }
+function packRows(recs){
+  return recs.map(function(r){
+    return [String(r.date).replace(/-/g,"").slice(2), b36(r.prev), b36(r.cash), b36(r.visa), b36(r.insta), b36(r.vodafone), b36(r.sanad), b36(r.refund), b36(r.expense), b36(r.deposit), (r.notes||"")];
+  });
+}
+function unpackRows(rows){
+  var out=[];
+  (rows||[]).forEach(function(a){
+    if(!a||a.length<10) throw new Error("bad");
+    var t=String(a[0]); if(t.length!==6) throw new Error("bad");
+    var date="20"+t.slice(0,2)+"-"+t.slice(2,4)+"-"+t.slice(4,6);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("bad");
+    var rec={date:date,notes:String(a[10]||"").slice(0,400)};
+    ["prev","cash","visa","insta","vodafone","sanad","refund","expense","deposit"].forEach(function(k,i){ rec[k]=ub36(a[i+1]); });
+    out.push(rec);
+  });
+  return out;
+}
+function encAll(){
+  var recs=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; });
+  var json=JSON.stringify({b:BRANCH,m:MANAGER,r:packRows(recs)});
+  var plain=function(){ return location.origin+location.pathname+"#l=j"+b64u(json); };
+  if(!window.CompressionStream) return Promise.resolve(plain());
+  try{
+    var cs=new CompressionStream("deflate-raw");
+    var w=cs.writable.getWriter(); w.write(new TextEncoder().encode(json)); w.close();
+    return new Response(cs.readable).arrayBuffer().then(function(buf){
+      return location.origin+location.pathname+"#l=z"+binB64(new Uint8Array(buf));
+    }).catch(function(){ return plain(); });
+  }catch(e){ return Promise.resolve(plain()); }
+}
+function decAll(txt){
+  var t=String(txt||"");
+  function fin(str){ var o=JSON.parse(str); ROB=o.b||null; ROM=o.m||null; return unpackRows(o.r); }
+  if(t.charAt(0)==="j"){ try{ return Promise.resolve(fin(ub64u(t.slice(1)))); }catch(e){ return Promise.reject(e); } }
+  if(t.charAt(0)==="z"){
+    if(!window.DecompressionStream) return Promise.reject(new Error("nodecomp"));
+    try{
+      var ds=new DecompressionStream("deflate-raw");
+      var w=ds.writable.getWriter(); w.write(b64Bin(t.slice(1))); w.close();
+      return new Response(ds.readable).text().then(fin);
+    }catch(e){ return Promise.reject(e); }
+  }
+  return Promise.reject(new Error("bad"));
+}
+function roBrand(){ return ROB||BRANCH; }
+function roBoss(){ return ROM||MANAGER; }
+function roDayHtml(rec,withBack){
+  var c=calc(rec);
+  var rows=[["رصيد سابق",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
+            ["اجمالي مبيعات",c.sales,"strong"],["مردود",rec.refund,""],["مصروفات",rec.expense,""],["الاجمالي",c.total,"strong"],
+            ["رصيد تم توريده",rec.deposit,""],["رصيد مرحل",c.carry,"strong"]];
+  var html='<div class="band"><h1>تقرير المبيعات وحركة الصندوق اليومي</h1><p>'+roBrand()+'</p></div>';
+  html+='<div class="card2"><div class="ro">نسخة للعرض فقط — مش ممكن تتعدّل</div>'+
+        '<div class="rhead"><span>اليوم / '+wd(rec.date)+'</span><span>'+dmy(rec.date)+'</span></div><table>';
+  rows.forEach(function(r){ html+='<tr class="'+r[2]+'"><td>'+r[0]+'</td><td>'+fmt(r[1])+' ج.م</td></tr>'; });
+  html+='</table>';
+  if(rec.notes) html+='<p style="margin:12px 0 0;color:#5A6B78;font-size:13px">ملاحظات: '+String(rec.notes).replace(/[<>&]/g,"")+'</p>';
+  html+='<div class="foot">'+roBoss()+'</div></div>';
+  if(withBack) html+='<button class="btn ghost" id="roBack" type="button" style="margin-top:10px">‹ رجوع لكل الأيام</button>';
+  return html;
+}
+function showList(recs){
+  var host=$("roView");
+  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+  host.hidden=false; document.title="تقرير الأيام";
+  var sorted=recs.slice().sort(function(a,b){ return a.date<b.date?1:-1; });
+  var html='<div class="band"><h1>تقرير المبيعات وحركة الصندوق</h1><p>'+roBrand()+'</p></div>';
+  html+='<div class="card2"><div class="ro">نسخة للعرض فقط — '+sorted.length+' يوم، مش ممكن تتعدّل</div>';
+  sorted.forEach(function(r,i){
+    var c=calc(r);
+    html+='<button class="lrow" type="button" data-i="'+i+'">'+
+      '<span class="ld"><b>'+dmy(r.date)+'</b><i>'+wd(r.date)+'</i></span>'+
+      '<span class="ln"><b>'+fmt(c.sales)+'</b><i>مبيعات</i></span>'+
+      '<span class="ln"><b>'+fmt(c.carry)+'</b><i>مرحل</i></span>'+
+      '<span class="lc">›</span></button>';
+  });
+  html+='</div>';
+  host.innerHTML=html;
+  Array.prototype.forEach.call(host.querySelectorAll(".lrow"),function(b){
+    b.onclick=function(){ showListDay(sorted[+b.getAttribute("data-i")],sorted); };
+  });
+  window.scrollTo(0,0);
+}
+function showListDay(rec,list){
+  var host=$("roView");
+  host.innerHTML=roDayHtml(rec,true);
+  var back=$("roBack");
+  if(back) back.onclick=function(){ showList(list); };
+  window.scrollTo(0,0);
+}
+$("btnAllLink").onclick=function(){
+  if(!mem.records.length){ toast("مفيش أيام محفوظة لسه"); return; }
+  encAll().then(function(u){
+    $("linkBox").value=u;
+    $("linkInfo").textContent=mem.records.length+" يوم محفوظ · طول الرابط "+u.length+" حرف";
+    $("linkSheet").hidden=false;
+  });
+};
+$("linkClose").onclick=function(){ $("linkSheet").hidden=true; };
+$("linkCopy").onclick=function(){
+  var t=$("linkBox"); t.focus(); t.select();
+  try{ document.execCommand("copy"); toast("تم نسخ الرابط ✓"); }catch(e){}
+  if(navigator.clipboard) navigator.clipboard.writeText(t.value).catch(function(){});
+};
+$("linkShare").onclick=function(){
+  var u=$("linkBox").value;
+  if(navigator.share){ navigator.share({title:"تقرير المبيعات",text:"تقرير المبيعات — للعرض فقط",url:u}).catch(function(){}); }
+  else $("linkCopy").click();
+};
+
 function boot(){
   var hm=/^#v=(.*)$/.exec(location.hash||"");
   if(hm){ showShared(hm[1]); return; }
