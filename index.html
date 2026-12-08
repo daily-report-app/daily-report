@@ -398,6 +398,12 @@ main{padding:14px 14px 190px;background:var(--bg)}
         <textarea id="f_notes" rows="2" placeholder="أي ملاحظة على اليوم (اختياري)"></textarea>
       </div>
 
+      <div class="card" style="padding:12px 14px">
+        <h2 style="margin:0 0 8px">تحميل تقرير اليوم</h2>
+        <button class="btn ghost" id="btnDl" type="button">⤓ تحميل (اكسيل / PDF / صورة) + المرفقات</button>
+        <p class="hint" style="margin:8px 0 0">الجدول بيتحمّل في ملف لوحده، والمرفقات في ملف تاني — بضغطة واحدة.</p>
+      </div>
+
       <div class="card" id="photoCard">
         <h2>صور تأكيد الدفع <span class="hint" id="photoCount"></span></h2>
         <p class="hint" style="margin:0 0 10px">صوّر إشعار التحويل (انستا باي أو فودافون كاش) واحفظه مع اليوم. الصور بتتحفظ على الموبايل وبتنزل مع التقرير.</p>
@@ -2082,7 +2088,7 @@ function entryLoadToday(){
 function entryTodayISO(){ return todayISO(); }
 function entryMode(key){
   ENTRY={key:key||""};
-  ["btnSettings","btnSync","tabHistory","tabAttach","dayPrev","dayNext","photoCard","btnMonth","btnAllLink","btnNewDay","btnLink"].forEach(function(id){
+  ["btnSettings","btnSync","tabHistory","tabAttach","dayPrev","dayNext","photoCard","btnMonth","btnAllLink","btnNewDay","btnLink","btnDl"].forEach(function(id){
     var e=$(id); if(e) e.style.display="none";
   });
   var seg=document.querySelector(".seg"); if(seg) seg.style.display="none";
@@ -2502,10 +2508,11 @@ function showDlChoice(rec){
   host.innerHTML='<div class="ropp"><div class="roph"><b>تحميل '+dmy(rec.date)+'</b>'+
     '<button type="button" id="roPClose" aria-label="قفل">✕</button></div>'+
     '<div class="dlchoice">'+
-      '<button type="button" data-f="xlsx"><b>اكسيل</b><span>ملف مضغوط فيه الشيت + الصور</span></button>'+
-      '<button type="button" data-f="pdf"><b>PDF</b><span>صفحة واحدة فيها الجدول + الصور</span></button>'+
-      '<button type="button" data-f="png"><b>صورة</b><span>صورة واحدة فيها الجدول + الصور</span></button>'+
-    '</div><p class="ropempty" id="dlNote"></p></div>';
+      '<button type="button" data-f="xlsx"><b>اكسيل</b><span>الشيت لوحده في ملف — والمرفقات في ملف تاني</span></button>'+
+      '<button type="button" data-f="pdf"><b>PDF</b><span>صفحة فيها الجدول بس — والمرفقات في ملف تاني</span></button>'+
+      '<button type="button" data-f="png"><b>صورة</b><span>صورة فيها الجدول بس — والمرفقات في ملف تاني</span></button>'+
+    '</div><p class="ropempty" id="dlNote"></p>'+
+    '<p class="ropempty" style="margin:8px 0 0">بضغطة واحدة بينزل ملفين منفصلين: الجدول، والمرفقات (لو اليوم فيه صور). لو الفون سأل عن تحميل أكتر من ملف، اضغط سماح.</p></div>';
   document.getElementById("roPClose").onclick=function(){ host.hidden=true; host.innerHTML=""; };
   host.onclick=function(ev){ if(ev.target===host){ host.hidden=true; host.innerHTML=""; } };
   Array.prototype.forEach.call(host.querySelectorAll(".dlchoice button"),function(b){
@@ -2521,46 +2528,67 @@ function showDlChoice(rec){
     };
   });
 }
+/* the day's photos as one zip of their own — never mixed into the report file */
+function photosZip(imgs){
+  var files=[];
+  return Promise.all((imgs||[]).map(function(im,i){
+    return new Promise(function(res){
+      var c=document.createElement("canvas"); c.width=im.naturalWidth; c.height=im.naturalHeight;
+      c.getContext("2d").drawImage(im,0,0);
+      c.toBlob(function(bl){ if(!bl) return res(null);
+        bl.arrayBuffer().then(function(ab){ files.push({name:"مرفقات/"+(i+1)+".jpg",data:new Uint8Array(ab)}); res(1); },function(){ res(null); });
+      },"image/jpeg",0.9);
+    });
+  })).then(function(){ return files.length?zipStore(files):null; });
+}
+/* one tap, two separate files: the table on its own, and the photos on their own */
 function runDayFile(rec,fmt){
   var base="تقرير-"+dmy(rec.date).replace(/\//g,"-");
+  var names=[];
   return dayPhotos(rec).then(function(imgs){
-    var suffix=imgs.length?"-مع-المرفقات":"";
+    var p;
     if(fmt==="png"){
-      var cv=dayFileCanvas(rec,imgs);
-      return new Promise(function(res,rej){
-        cv.toBlob(function(b){ if(!b) return rej(new Error("png")); var n=base+suffix+".png"; dlBlob(b,n); res(n); },"image/png");
+      var cv=dayFileCanvas(rec,[]);
+      p=new Promise(function(res,rej){
+        cv.toBlob(function(b){ if(!b) return rej(new Error("png")); var n=base+".png"; dlBlob(b,n); names.push(n); res(); },"image/png");
       });
-    }
-    if(fmt==="pdf"){
-      var cv2=dayFileCanvas(rec,imgs);
-      return new Promise(function(res,rej){
+    } else if(fmt==="pdf"){
+      var cv2=dayFileCanvas(rec,[]);
+      p=new Promise(function(res,rej){
         cv2.toBlob(function(b){
           if(!b) return rej(new Error("pdf"));
           b.arrayBuffer().then(function(buf){
             var pdf=buildPdf(new Uint8Array(buf),cv2.width,cv2.height);
-            var n=base+suffix+".pdf"; dlBlob(pdf,n); res(n);
+            var n=base+".pdf"; dlBlob(pdf,n); names.push(n); res();
           },rej);
         },"image/jpeg",0.88);
       });
+    } else {
+      p=buildXlsx(rec).arrayBuffer().then(function(buf){
+        var n=base+".xlsx";
+        dlBlob(new Blob([new Uint8Array(buf)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),n);
+        names.push(n);
+      });
     }
-    return buildXlsx(rec).arrayBuffer().then(function(buf){
-      var files=[{name:base+".xlsx",data:new Uint8Array(buf)}];
-      return Promise.all(imgs.map(function(im,i){
-        return new Promise(function(res){
-          var c=document.createElement("canvas"); c.width=im.naturalWidth; c.height=im.naturalHeight;
-          c.getContext("2d").drawImage(im,0,0);
-          c.toBlob(function(bl){ if(!bl) return res(null);
-            bl.arrayBuffer().then(function(ab){ files.push({name:"مرفقات/"+(i+1)+".jpg",data:new Uint8Array(ab)}); res(1); },function(){ res(null); });
-          },"image/jpeg",0.9);
-        });
-      })).then(function(){
-        var zip=zipStore(files);
-        var n=base+"-اكسل"+suffix+".zip"; dlBlob(zip,n); return n;
+    return p.then(function(){
+      if(!imgs.length) return names.join(" + ");
+      return photosZip(imgs).then(function(z){
+        if(z){ var n=base+"-مرفقات.zip"; dlBlob(z,n); names.push(n); }
+        return names.join(" + ");
       });
     });
   });
 }
 function downloadDay(rec){ showDlChoice(rec); }
+/* download control on الرئيسي: same panel, for the day on screen */
+(function(){
+  var b=document.getElementById("btnDl"); if(!b) return;
+  b.onclick=function(){
+    var rec=recFor(st.date);
+    if(!rec){ toast("مفيش تقرير محفوظ لليوم ده — احفظه الأول وبعدين نزّله"); return; }
+    downloadDay(rec);
+  };
+})();
 function showListDay(rec,list){
   var host=$("roView");
   host.innerHTML=roDayHtml(rec,true);
