@@ -756,6 +756,73 @@ function migrateDays(){
     });
   });
 }
+
+/* ===== photos: resized here, then uploaded; each photo is tracked on its own ===== */
+var photoBusy=false;
+function pMark(id){
+  return pOpen().then(function(db){ return new Promise(function(res){
+    var tx=db.transaction("p","readwrite"),os=tx.objectStore("p");
+    var q=os.get(id);
+    q.onsuccess=function(){ var v=q.result; if(v){ v.up=1; os.put(v); } };
+    tx.oncomplete=function(){res(true)}; tx.onerror=function(){res(false)};
+  })}).catch(function(){ return false; });
+}
+function uploadPhoto(ph){
+  return shrinkPhoto(ph.blob,UP_MAX,UP_Q).then(function(r){
+    var fname=String(ph.ts||Date.now())+"-"+Math.random().toString(36).slice(2,8)+".jpg";
+    var path=ph.date+"/"+fname;
+    return sbEnsureKey().then(function(){
+      return fetch(SB.url+"/storage/v1/object/photos/"+path,{method:"POST",
+        headers:sbHdr({"Content-Type":"image/jpeg","x-upsert":"true"}),body:r.blob});
+    }).then(function(res){
+      if(!res.ok) throw new Error("up"+res.status);
+      return fetch(SB.url+"/rest/v1/photos",{method:"POST",
+        headers:sbHdr({"Content-Type":"application/json","Prefer":"return=representation"}),
+        body:JSON.stringify([{date:ph.date,ts:Number(ph.ts)||Date.now(),name:String(ph.name||""),path:path}])});
+    }).then(function(res){
+      if(!res.ok) throw new Error("row"+res.status);
+      return res.text();
+    }).then(function(t){
+      var a=null; try{ a=JSON.parse(t); }catch(e){}
+      if(!a||!a.length) throw new Error("refused");
+      return pMark(ph.id);
+    });
+  });
+}
+function flushPhotos(){
+  if(!BACKEND||!BACKEND.pushDay) return Promise.resolve({wired:false});
+  if(photoBusy) return Promise.resolve({busy:true});
+  photoBusy=true;
+  return pAll().then(function(list){
+    var todo=(list||[]).filter(function(x){ return !x.up; });
+    var done=0,failed=0,chain=Promise.resolve();
+    todo.forEach(function(ph){
+      chain=chain.then(function(){
+        return uploadPhoto(ph).then(function(){ done++; }).catch(function(){ failed++; });
+      });
+    });
+    return chain.then(function(){ photoBusy=false; return {done:done,failed:failed,total:todo.length}; });
+  }).catch(function(e){ photoBusy=false; throw e; });
+}
+/* deleting a day takes its photos with it, so the management view never shows a deleted day */
+function cloudDeleteDay(iso){
+  if(!BACKEND||!BACKEND.pushDay) return Promise.resolve({wired:false});
+  return sbEnsureKey().then(function(){
+    return fetch(SB.url+"/rest/v1/photos?date=eq."+encodeURIComponent(iso)+"&select=path",{headers:sbHdr()});
+  }).then(function(r){ return r.ok?r.json():[]; }).then(function(rows){
+    var paths=(rows||[]).map(function(x){ return x.path; }).filter(function(x){ return !!x; });
+    var chain=Promise.resolve();
+    if(paths.length) chain=chain.then(function(){
+      return fetch(SB.url+"/storage/v1/object/photos",{method:"DELETE",
+        headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify({prefixes:paths})});
+    });
+    return chain.then(function(){
+      return fetch(SB.url+"/rest/v1/photos?date=eq."+encodeURIComponent(iso),{method:"DELETE",headers:sbHdr()});
+    }).then(function(){
+      return fetch(SB.url+"/rest/v1/days?date=eq."+encodeURIComponent(iso),{method:"DELETE",headers:sbHdr()});
+    });
+  }).then(function(){ return {ok:true}; }).catch(function(){ return {ok:false}; });
+}
 function syncState(){ try{ return JSON.parse(localStorage.getItem("dr-sync")||"{}")||{}; }catch(e){ return {}; } }
 function markSynced(date,state){ var s=syncState(); s[date]={state:state,at:Date.now()}; try{ localStorage.setItem("dr-sync",JSON.stringify(s)); }catch(e){} }
 function pendingSync(){
@@ -1477,6 +1544,7 @@ function deleteDayRec(r){
   if(nx && num(nx.prev)!==opening){ nx.prev=opening; chain=" · رصيد سابق "+dmy(nx.date)+" بقى "+fmt(opening); }
   if(st.date===r.date) setDate(r.date);
   saveDB(); renderHistory(); renderMonth(); update();
+  try{ cloudDeleteDay(r.date); }catch(e){}
   toast("اتحذف يوم "+name+" — مبيعات "+fmt(c.sales)+chain);
 }
 var delPick=null;
@@ -1706,7 +1774,7 @@ $("photoInput").onchange=function(){
   var inp=this, f=inp.files?Array.prototype.slice.call(inp.files):[];
   inp.value="";
   if(!f.length) return;
-  pAdd(st.date,f).then(function(){ renderPhotos(); toast("تمت إضافة الصورة"); }).catch(function(){ toast("مش قادر أحفظ الصورة على الجهاز") });
+  pAdd(st.date,f).then(function(){ renderPhotos(); toast("تمت إضافة الصورة"); setTimeout(function(){ flushPhotos(); },80); }).catch(function(){ toast("مش قادر أحفظ الصورة على الجهاز") });
 };
 
 function save(){
@@ -1721,7 +1789,7 @@ function save(){
   st.editing=true; $("btnSaveLabel").textContent="حفظ التعديلات";
   showReport(rec); toast("تم الحفظ ✓");
   updateSyncBadge();
-  setTimeout(function(){ flushSync(); },60);
+  setTimeout(function(){ flushSync().then(function(){ flushPhotos(); },function(){}); },60);
 }
 
 function boot(){
@@ -1744,7 +1812,7 @@ function boot(){
   setTimeout(function(){
     migrateDays().then(function(r){
       if(r && !r.skipped && !r.empty) toastStay(migMsg(r.sent),8000);
-    }).catch(function(){});
+    }).catch(function(){}).then(function(){ return flushPhotos(); },function(){ return flushPhotos(); }).catch(function(){});
   },1200);
 }
 var booted=false;
