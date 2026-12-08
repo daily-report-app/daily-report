@@ -1176,15 +1176,7 @@ function unpackRows(rows){
 function encAll(){
   var recs=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; });
   var json=JSON.stringify({b:BRANCH,m:MANAGER,r:packRows(recs)});
-  var plain=function(){ return location.origin+location.pathname+"#l=j"+b64u(json); };
-  if(!window.CompressionStream) return Promise.resolve(plain());
-  try{
-    var cs=new CompressionStream("deflate-raw");
-    var w=cs.writable.getWriter(); w.write(new TextEncoder().encode(json)); w.close();
-    return new Response(cs.readable).arrayBuffer().then(function(buf){
-      return location.origin+location.pathname+"#l=z"+binB64(new Uint8Array(buf));
-    }).catch(function(){ return plain(); });
-  }catch(e){ return Promise.resolve(plain()); }
+  return Promise.resolve(location.origin+location.pathname+"#l=j"+b64u(json));
 }
 function decAll(txt){
   var t=String(txt||"");
@@ -1248,11 +1240,13 @@ function showListDay(rec,list){
 }
 $("btnAllLink").onclick=function(){
   if(!mem.records.length){ toast("مفيش أيام محفوظة لسه"); return; }
-  encAll().then(function(u){
-    $("linkBox").value=u;
-    $("linkInfo").textContent=mem.records.length+" يوم محفوظ · طول الرابط "+u.length+" حرف";
-    $("linkSheet").hidden=false;
-  });
+  try{
+    encAll().then(function(u){
+      $("linkBox").value=u;
+      $("linkInfo").textContent=mem.records.length+" يوم محفوظ · طول الرابط "+u.length+" حرف";
+      $("linkSheet").hidden=false;
+    }).catch(function(e){ toast("مش قادر أعمل الرابط: "+(e&&e.message||e)); });
+  }catch(e){ toast("مش قادر أعمل الرابط"); }
 };
 $("linkClose").onclick=function(){ $("linkSheet").hidden=true; };
 $("linkCopy").onclick=function(){
