@@ -150,6 +150,8 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .thumb button{position:absolute;top:4px;left:4px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(23,34,43,.72);color:#fff;font-size:14px;line-height:26px;padding:0;cursor:pointer}
 .editflag{display:flex;gap:10px;align-items:flex-start;background:#FFF4E5;border:1px solid #F2C48B;color:#7A4A0B;border-radius:14px;padding:11px 13px;margin:0 0 12px;font-size:14px;line-height:1.6}
 .editflag[hidden]{display:none}
+.datebtn{display:inline-flex;align-items:center;gap:8px}
+.datebtn .cal{font-size:16px;opacity:.75}
 .editflag span{font-size:17px}
 .calcrow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#F6F1F3;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5;color:#4A5A66}
 .calcrow b{color:#8C1D40;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -203,10 +205,11 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
         <h2>التاريخ</h2>
         <div class="daterow">
           <button class="nav" id="dayPrev" title="اليوم السابق">‹</button>
-          <button class="datebtn" id="dateBtn"><span id="dateText">—</span><span class="wd" id="weekday">—</span></button>
+          <button class="datebtn" id="dateBtn" title="اضغط لاختيار أي يوم"><span class="cal" aria-hidden="true">🗓</span><span id="dateText">—</span><span class="wd" id="weekday">—</span></button>
           <input type="date" id="f_date" class="hiddendate" tabindex="-1">
           <button class="nav" id="dayNext" title="اليوم التالي">›</button>
         </div>
+        <p class="hint" id="dateHint" style="margin:9px 0 0">تسجيل يوم فات؟ اضغط التاريخ واختار اليوم، أو استخدم السهمين ‹ › للرجوع يوم بيوم.</p>
       </div>
 
       <div class="card">
