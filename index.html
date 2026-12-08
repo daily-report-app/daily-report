@@ -545,6 +545,9 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <button class="btn ghost" id="linkCopy" type="button">نسخ الرابط</button>
     </div>
     <p class="tip">الرابط فيه كل الأيام متشفّرة جواه، وبيفتح للعرض بس — محدش يقدر يعدّل منه.</p>
+    <p class="tip" style="margin-top:12px">لينك الإدارة الثابت — بيفتح آخر الأيام على طول، من غير ما تعمله من جديد كل مرة:</p>
+    <textarea id="permBox" readonly style="min-height:44px;font-size:11.5px;direction:ltr;text-align:left"></textarea>
+    <div class="acts"><button class="btn ghost" id="permCopy" type="button">نسخ لينك الإدارة</button></div>
   </div>
 </div>
 <style id="syncbadgecss">.rophotos{position:fixed;inset:0;background:rgba(39,22,20,.55);z-index:90;display:flex;align-items:flex-end;justify-content:center}
@@ -1557,6 +1560,23 @@ function decDay(txt){
   });
   return rec;
 }
+function permLink(){ return location.origin+location.pathname+"#m"; }
+/* ===== permanent management link: #m reads the days from the server, read-only ===== */
+function managementMode(){
+  var host=$("roView");
+  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+  host.hidden=false; document.title="تقرير الأيام";
+  host.innerHTML='<div class="band"><h1>تقرير المبيعات وحركة الصندوق</h1><p>'+BRANCH+'</p></div>'+
+    '<div class="card2"><div class="ro">بجيب الأيام من السيرفر…</div></div>';
+  var paint=function(){ showList(mem.records); };
+  var fail=function(){
+    if(mem.records && mem.records.length) return paint();
+    host.innerHTML='<div class="bad"><b>مش قادر أجيب الأيام دلوقتي</b><p>افتح اللينك تاني بعد شوية، أو اطلب من الفرع يبعته من جديد.</p></div>';
+  };
+  try{ loadDB(); }catch(e){}
+  var go=(typeof pullDays==="function")?pullDays():Promise.reject();
+  go.then(paint, fail).catch(fail);
+}
 function showBadLink(){
   var host=$("roView");
   document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
@@ -2095,11 +2115,17 @@ $("btnAllLink").onclick=function(){
     encAll().then(function(u){
       $("linkBox").value=u;
       $("linkInfo").textContent=mem.records.length+" يوم محفوظ · طول الرابط "+u.length+" حرف";
+      var pb=$("permBox"); if(pb) pb.value=permLink();
       $("linkSheet").hidden=false;
     }).catch(function(e){ toast("مش قادر أعمل الرابط: "+(e&&e.message||e)); });
   }catch(e){ toast("مش قادر أعمل الرابط"); }
 };
 $("linkClose").onclick=function(){ $("linkSheet").hidden=true; };
+$("permCopy").onclick=function(){
+  var t=$("permBox"); if(!t) return; t.focus(); t.select();
+  try{ document.execCommand("copy"); toast("اتنسخ لينك الإدارة ✓"); }catch(e){}
+  if(navigator.clipboard) navigator.clipboard.writeText(t.value).catch(function(){});
+};
 $("linkCopy").onclick=function(){
   var t=$("linkBox"); t.focus(); t.select();
   try{ document.execCommand("copy"); toast("تم نسخ الرابط ✓"); }catch(e){}
@@ -2187,6 +2213,7 @@ function save(){
 }
 
 function boot(){
+  if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   var hm=/^#v=(.*)$/.exec(location.hash||"");
   if(hm){ showShared(hm[1]); return; }
   var lm=/^#l=(.*)$/.exec(location.hash||"");
