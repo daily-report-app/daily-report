@@ -1232,7 +1232,12 @@ NUMF.forEach(function(k){
   el.addEventListener("input",on); el.addEventListener("change",on);
 });
 /* رصيد سابق is not typed any more: computed from the previous day and frozen */
-if($("f_prev")){ $("f_prev").readOnly=true; $("f_prev").tabIndex=-1; $("f_prev").setAttribute("aria-readonly","true"); $("f_prev").classList.add("locked"); }
+if($("f_prev")){
+  var fpv=$("f_prev");
+  fpv.readOnly=true; fpv.tabIndex=-1; fpv.setAttribute("aria-readonly","true"); fpv.classList.add("locked");
+  fpv.addEventListener("focus",function(){ try{ this.blur(); }catch(e){} });
+  fpv.addEventListener("keydown",function(e){ e.preventDefault(); });
+}
 if($("f_notes")) $("f_notes").addEventListener("input",function(){ queueDraft(); });
 
 /* ================= REPORT IMAGE ================= */
