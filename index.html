@@ -890,10 +890,14 @@ function pullDays(){
 /* photos of a day that came down from the server (they live in the bucket, not on this device) */
 function cloudPhotos(date){
   if(!BACKEND||!BACKEND.pushDay) return Promise.resolve([]);
-  return fetch(SB.url+"/rest/v1/photos?select=ts,name,path&date=eq."+encodeURIComponent(date)+"&order=ts",{headers:sbHdr()})
+  var want=String(date);
+  return fetch(SB.url+"/rest/v1/photos?select=date,ts,name,path&date=eq."+encodeURIComponent(want)+"&order=ts",{headers:sbHdr()})
     .then(function(r){ return r.ok?r.json():[]; })
     .then(function(rows){
-      return (rows||[]).filter(function(x){ return !!x.path; }).map(function(x){
+      /* a photo belongs to exactly one date: its own row date and its own folder must both equal that day */
+      return (rows||[]).filter(function(x){
+        return !!x.path && String(x.date)===want && String(x.path).indexOf(want+"/")===0;
+      }).map(function(x){
         return {ts:Number(x.ts)||0,name:String(x.name||""),url:SB.url+"/storage/v1/object/public/photos/"+x.path,cloud:true};
       });
     }).catch(function(){ return []; });
@@ -1017,67 +1021,54 @@ function pAll(){
   })}).catch(function(){return []});
 }
 var AURLS=[];
-function cloudPhotosAll(){
-  if(!BACKEND||!BACKEND.pushDay) return Promise.reject(new Error("nobackend"));
-  return fetch(SB.url+"/rest/v1/photos?select=date,ts,name,path&order=date.desc",{headers:sbHdr()})
-    .then(function(r){ if(!r.ok) throw new Error("ph"+r.status); return r.json(); })
-    .then(function(rows){
-      return (rows||[]).filter(function(x){ return !!x.path; }).map(function(x){
-        return {date:String(x.date), ts:Number(x.ts)||0, name:String(x.name||""),
-                url:SB.url+"/storage/v1/object/public/photos/"+x.path, cloud:true};
-      });
-    });
-}
 var ATTSEQ=0;
 function renderAttach(){
   var host=$("attachList"); if(!host) return;
-  var seq=++ATTSEQ;
-  Promise.all([pAll().catch(function(){return [];}), cloudPhotosAll().catch(function(){return null;})]).then(function(res){
-    if(seq!==ATTSEQ) return;
-    var local=res[0]||[], far=res[1], offline=(far===null);
+  var date=st.date, seq=++ATTSEQ;
+  Promise.all([pList(date), cloudPhotos(date)]).then(function(res){
+    if(seq!==ATTSEQ || date!==st.date) return;
+    var items=(res[0]||[]).filter(function(x){ return String(x.date)===date; });
+    var far=(res[1]||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; });
     AURLS.forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}}); AURLS=[];
     host.innerHTML="";
-    var byDate={};
-    local.forEach(function(it){ (byDate[it.date]=byDate[it.date]||[]).push({ts:it.ts,blob:it.blob,id:it.id}); });
-    (far||[]).forEach(function(it){ (byDate[it.date]=byDate[it.date]||[]).push({ts:it.ts,url:it.url,cloud:true}); });
-    var dates=Object.keys(byDate).filter(function(d){ return byDate[d] && byDate[d].length; }).sort().reverse();
-    var total=dates.reduce(function(n,d){ return n+byDate[d].length; },0);
-    if($("attachCount")) $("attachCount").textContent=total?("("+total+" صورة · "+dates.length+" يوم)"):"";
-    if(offline) host.insertAdjacentHTML("beforeend",'<div class="card" style="padding:12px 14px"><h2 style="margin:0;font-size:13px;color:#A8560B">مش متصل بالسيرفر دلوقتي — دي الصور اللي على الجهاز. الباقي هيظهر أول ما النت يرجع.</h2></div>');
-    if(!dates.length){
-      host.insertAdjacentHTML("beforeend", offline
-        ? '<div class="empty"><b>مفيش صور على الجهاز</b><p>أول ما النت يرجع هتيجي صور الأيام كلها من السيرفر.</p></div>'
-        : '<div class="empty"><b>مفيش صور لسه</b><p>أي صورة تأكيد دفع تضيفها في تقرير اليوم بتظهر هنا متجمّعة حسب اليوم.</p></div>');
+    var n=items.length+far.length;
+    if($("attachCount")) $("attachCount").textContent=n?("("+n+" صورة)"):"";
+    var card=document.createElement("div"); card.className="card";
+    var h=document.createElement("h2");
+    h.innerHTML='<span>مرفقات يوم '+dmy(date)+' — '+wd(date)+'</span><span class="hint">'+n+' صورة</span>';
+    card.appendChild(h);
+    if(!n){
+      card.insertAdjacentHTML("beforeend",'<p class="hint" style="margin:0">مفيش مرفقات لليوم ده. بدّل اليوم من تقرير اليوم أو من السجل، أو ضيف صورة من تقرير اليوم.</p>');
+      host.appendChild(card);
       return;
     }
-    dates.forEach(function(d){
-      var list=byDate[d].slice().sort(function(a,b){ return a.ts-b.ts; });
-      var card=document.createElement("div"); card.className="card";
-      var h=document.createElement("h2");
-      h.innerHTML='<span>'+dmy(d)+' — '+wd(d)+'</span><span class="hint">'+list.length+' صورة</span>';
-      card.appendChild(h);
-      var grid=document.createElement("div"); grid.className="thumbs"; grid.style.marginTop="0";
-      list.forEach(function(it){
-        var th=document.createElement("div"); th.className="thumb";
-        var u=it.url;
-        if(!u){ u=URL.createObjectURL(it.blob); AURLS.push(u); }
-        var im=document.createElement("img"); im.src=u; im.alt="صورة تأكيد دفع "+dmy(d); im.loading="lazy";
-        th.appendChild(im);
-        th.onclick=function(){ try{ window.open(u,"_blank"); }catch(e){} };
-        if(it.id){
-          var b=document.createElement("button"); b.type="button"; b.textContent="\u2715"; b.title="حذف الصورة من اليوم ده";
-          b.onclick=function(ev){ ev.stopPropagation(); pDel(it.id).then(function(){ renderAttach(); renderPhotos(); toast("تم حذف الصورة"); }); };
-          th.appendChild(b);
-        }
-        grid.appendChild(th);
-      });
-      card.appendChild(grid);
-      var open=document.createElement("button"); open.className="btn ghost"; open.type="button";
-      open.textContent="فتح تقرير اليوم ده"; open.style.marginTop="10px";
-      open.onclick=function(){ setDate(d); tab("entry"); };
-      card.appendChild(open);
-      host.appendChild(card);
+    var grid=document.createElement("div"); grid.className="thumbs"; grid.style.marginTop="0";
+    items.forEach(function(it){
+      var th=document.createElement("div"); th.className="thumb";
+      var u=URL.createObjectURL(it.blob); AURLS.push(u);
+      var im=document.createElement("img"); im.src=u; im.alt="مرفق "+dmy(date);
+      th.appendChild(im);
+      th.onclick=function(){ try{ window.open(u,"_blank"); }catch(e){} };
+      var b=document.createElement("button"); b.type="button"; b.textContent="\u2715"; b.title="حذف الصورة من اليوم ده";
+      b.onclick=function(ev){ ev.stopPropagation(); pDel(it.id).then(function(){ renderAttach(); renderPhotos(); toast("تم حذف الصورة"); }); };
+      th.appendChild(b); grid.appendChild(th);
     });
+    far.forEach(function(it){
+      var th=document.createElement("div"); th.className="thumb";
+      var im=document.createElement("img"); im.src=it.url; im.alt="مرفق "+dmy(date); im.loading="lazy";
+      th.appendChild(im);
+      th.onclick=function(){ try{ window.open(it.url,"_blank"); }catch(e){} };
+      grid.appendChild(th);
+    });
+    card.appendChild(grid);
+    var open=document.createElement("button"); open.className="btn ghost"; open.type="button";
+    open.textContent="فتح تقرير اليوم ده"; open.style.marginTop="10px";
+    open.onclick=function(){ tab("entry"); };
+    card.appendChild(open);
+    host.appendChild(card);
+  }).catch(function(){
+    if(seq!==ATTSEQ) return;
+    host.innerHTML='<div class="empty"><b>مش قادر أجيب المرفقات دلوقتي</b><p>جرّب تاني بعد لحظة.</p></div>';
   });
 }
 
@@ -1361,12 +1352,16 @@ function openDayView(rec,backTab){
     } else { closeDayView(); setDate(rec.date); tab("entry"); }
   };
 }
-var DVURLS=[];
+var DVURLS=[], DVSEQ=0, DVOPEN=null;
 function fillDayPhotos(date){
   var box=$("dvPhotos"); if(!box) return;
+  var seq=++DVSEQ; DVOPEN=date;
   DVURLS.forEach(function(u){ try{ URL.revokeObjectURL(u); }catch(e){} }); DVURLS=[];
+  box.innerHTML='<span class="ropempty">بجيب الصور…</span>';
   Promise.all([pList(date),cloudPhotos(date)]).then(function(res){
-    var items=res[0]||[], far=res[1]||[];
+    if(seq!==DVSEQ || DVOPEN!==date) return;
+    var items=(res[0]||[]).filter(function(x){ return String(x.date)===date; });
+    var far=(res[1]||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+date+"/")>=0; });
     if(!items.length && !far.length){ box.innerHTML='<span class="ropempty">مفيش مرفقات لليوم ده.</span>'; return; }
     box.innerHTML="";
     items.forEach(function(it){
@@ -2106,6 +2101,7 @@ function showListDay(rec,list){
   window.scrollTo(0,0);
 }
 /* the day's photos inside the viewer, before downloading anything */
+var ROSEQ=0;
 function showDayPhotos(rec){
   var host=document.getElementById("roPhotosBox");
   if(!host){
@@ -2119,10 +2115,13 @@ function showDayPhotos(rec){
     '<p class="ropempty" id="roPNote" hidden>اليوم ده مفيش ليه مرفقات.</p></div>';
   document.getElementById("roPClose").onclick=function(){ host.hidden=true; host.innerHTML=""; };
   host.onclick=function(ev){ if(ev.target===host){ host.hidden=true; host.innerHTML=""; } };
+  var seq=++ROSEQ, want=rec.date;
   var getP=(typeof cloudPhotos==="function")?cloudPhotos(rec.date):Promise.resolve([]);
   getP.then(function(list){
+    if(seq!==ROSEQ) return;
     var g=document.getElementById("roPG"); if(!g) return;
-    if(!list||!list.length){
+    list=(list||[]).filter(function(x){ return !!x.url && String(x.url).indexOf("/"+want+"/")>=0; });
+    if(!list.length){
       g.innerHTML=""; var n=document.getElementById("roPNote"); if(n) n.hidden=false;
       return;
     }
