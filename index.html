@@ -161,7 +161,7 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .lgbox .tin{margin:8px 0}
 .lgbox .btn{width:100%}
 .lk{font-size:12px;color:#8A96A3;font-weight:400}
-input.locked,textarea.locked{background:#EEF1F4;color:#33414D;cursor:not-allowed}
+input.locked,textarea.locked{background:#EEF1F4;color:#33414D;cursor:not-allowed;pointer-events:none}
 .lnkrow{display:flex;justify-content:space-between;align-items:center;margin:12px 0 0}
 .lnkrow>b{font-size:13px;color:#33414D}
 .lnkrow>.btn{padding:6px 16px;font-size:13px}
@@ -667,7 +667,8 @@ function recomputeChain(){
   var rs=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; });
   var changed=[];
   rs.forEach(function(r,i){
-    var want=(i? calc(rs[i-1]).carry : 0);
+    if(i===0) return;                       /* the earliest day keeps the opening balance he started with */
+    var want=calc(rs[i-1]).carry;
     want=Math.round((Number(want)||0)*100)/100;
     if(Number(r.prev)!==want){ r.prev=want; changed.push(r.date); }
   });
@@ -1231,7 +1232,7 @@ NUMF.forEach(function(k){
   el.addEventListener("input",on); el.addEventListener("change",on);
 });
 /* رصيد سابق is not typed any more: computed from the previous day and frozen */
-if($("f_prev")){ $("f_prev").readOnly=true; $("f_prev").setAttribute("aria-readonly","true"); $("f_prev").classList.add("locked"); }
+if($("f_prev")){ $("f_prev").readOnly=true; $("f_prev").tabIndex=-1; $("f_prev").setAttribute("aria-readonly","true"); $("f_prev").classList.add("locked"); }
 if($("f_notes")) $("f_notes").addEventListener("input",function(){ queueDraft(); });
 
 /* ================= REPORT IMAGE ================= */
