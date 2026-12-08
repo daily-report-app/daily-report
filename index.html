@@ -1148,6 +1148,14 @@ function queueDraft(){
   clearTimeout(draftT);
   draftT=setTimeout(function(){ mem.draft={date:st.date,v:readForm()}; saveDB(); },350);
 }
+/* every number field updates the totals as he types, and keeps a draft */
+NUMF.forEach(function(k){
+  if(k==="cash") return;
+  var el=$("f_"+k); if(!el) return;
+  var on=function(){ update(); queueDraft(); };
+  el.addEventListener("input",on); el.addEventListener("change",on);
+});
+if($("f_notes")) $("f_notes").addEventListener("input",function(){ queueDraft(); });
 
 /* ================= REPORT IMAGE ================= */
 var F="AppArabic", BRAND="#271614", ACCENT="#EE438B", SOFT="#FCE9F1", INK="#271614", GRID="#E7DFE1", LINE2="#EFE7E9";
@@ -2286,7 +2294,7 @@ function save(){
   mem.records.sort(function(a,b){ return a.date<b.date?-1:1; });
   mem.draft=null; saveDB();
   st.editing=true; $("btnSaveLabel").textContent="حفظ التعديلات";
-  showReport(rec); toast("تم الحفظ ✓");
+  showReport(rec); update(); toast("تم الحفظ ✓");
   markSynced(st.date,"new");
   updateSyncBadge();
   setTimeout(function(){ flushSync().then(function(){ flushPhotos(); },function(){}); },60);
