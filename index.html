@@ -1512,6 +1512,7 @@ function dayViewHtml(rec){
   html+='<div class="dvphwrap"><b class="dvpht">المرفقات</b><div class="dvph" id="dvPhotos"><span class="ropempty">بجيب الصور…</span></div></div>';
   html+='<div class="foot">'+MANAGER+'</div></div>';
   html+='<div class="robtns"><button class="btn ghost" id="dvBack" type="button">‹ رجوع</button>'+
+        '<button class="btn ghost" id="dvDl" type="button">⤓ تحميل</button>'+
         '<button class="btn" id="dvEdit" type="button">تعديل</button></div>';
   return html;
 }
@@ -1521,6 +1522,7 @@ function openDayView(rec,backTab){
   h.hidden=false;
   h.scrollTop=0;
   var b=$("dvBack"); if(b) b.onclick=function(){ closeDayView(); if(backTab) tab(backTab); };
+  var dlb=$("dvDl"); if(dlb) dlb.onclick=function(){ downloadDay(rec); };
   fillDayPhotos(rec.date);
   var e=$("dvEdit"); if(e) e.onclick=function(){
     if(needsAuth(rec)){
