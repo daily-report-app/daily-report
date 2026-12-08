@@ -154,6 +154,12 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
 .rov .lrow .ln b{font-size:15px;color:#EE438B;font-variant-numeric:tabular-nums}
 .rov .lrow .ln i{font-size:11px;color:#5A6B78;font-style:normal;margin-top:2px}
 .rov .lrow .lc{color:#B9A6AD;font-size:18px}
+.lockgate{position:fixed;inset:0;z-index:9999;background:#0E2A3A;display:flex;align-items:center;justify-content:center;padding:22px}
+.lockgate[hidden]{display:none}
+.lgbox{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:360px;text-align:center}
+.lgbox h2{margin:8px 0 4px;font-size:20px}
+.lgbox .tin{margin:8px 0}
+.lgbox .btn{width:100%}
 .lnkrow{display:flex;gap:8px;align-items:center;margin:6px 0}
 .lnkrow>b{flex:0 0 58px;font-size:13px;color:#33414D}
 .lnkrow>.tin{flex:1;font-size:12px;padding:8px 10px}
@@ -303,6 +309,24 @@ main{padding:14px 14px 190px;background:var(--bg)}
 </style>
 </head>
 <body>
+<div class="lockgate" id="lockGate" hidden>
+  <div class="lgbox">
+    <div class="lockup" style="justify-content:center;margin-bottom:6px"><b>ABOULGOUD</b><i>WOMEN</i></div>
+    <h2>التطبيق مقفول</h2>
+    <p class="tip" style="margin:0 0 6px">اكتب كلمة السر عشان تفتح.</p>
+    <div id="gateAsk">
+      <input class="tin" id="gatePw" type="password" placeholder="كلمة السر" autocomplete="current-password">
+      <div class="acts"><button class="btn" id="gateGo" type="button">فتح</button></div>
+      <div class="acts"><button class="btn ghost" id="gateForgot" type="button">نسيت كلمة السر</button></div>
+    </div>
+    <div id="gateReset" hidden>
+      <input class="tin" id="gateCode" dir="ltr" placeholder="كود الاستعادة" inputmode="numeric">
+      <div class="acts"><button class="btn" id="gateRecGo" type="button">تأكيد الكود</button></div>
+      <p class="tip">الكود بيرجّعك للتطبيق وبيخليك تعمل كلمة سر جديدة. مفيش يوم بيتمسح.</p>
+    </div>
+    <p class="tip" id="gateErr" style="color:#B3123E"></p>
+  </div>
+</div>
 <div class="app">
   <header class="appbar">
     <div class="brandrow">
@@ -901,6 +925,11 @@ function pullDays(){
       var rec=cloudRec(row), cur=recFor(rec.date);
       if(!cur){ mem.records.push(rec); added++; markSynced(rec.date,"sent"); }
       else if(rec.savedAt>(Number(cur.savedAt)||0)){ for(var k in rec) cur[k]=rec[k]; updated++; markSynced(rec.date,"sent"); }
+    });
+    (rows||[]).forEach(function(row){
+      if(!row||!row.date) return;
+      var cur=recFor(String(row.date));
+      if(cur && Number(cur.savedAt)<=Number(row.saved_at)) markSynced(String(row.date),"sent");
     });
     if(added||updated){ mem.records.sort(function(a,b){ return a.date<b.date?-1:1; }); saveDB(); }
     return {added:added,updated:updated,seen:(rows||[]).length};
@@ -2393,6 +2422,48 @@ function save(){
   setTimeout(function(){ flushSync().then(function(){ flushPhotos(); },function(){}); },60);
 }
 
+/* ===== التطبيق الرئيسي بيفتح مقفول: مفيش حاجة ظاهرة غير شاشة كلمة السر ===== */
+function gateHide(){ var g=$("lockGate"); if(g) g.hidden=true; }
+function gateUnlock(){ try{ sessionStorage.setItem("dr-open","1"); }catch(e){} gateHide(); }
+function gateCheck(){
+  try{ if(sessionStorage.getItem("dr-open")==="1"){ gateHide(); return; } }catch(e){}
+  aGet().then(function(a){
+    if(!a||!a.hash){ gateHide(); return; }
+    var inp=$("gatePw"), err=$("gateErr");
+    $("gateGo").onclick=function(){
+      var v=inp?inp.value:"";
+      if(!v){ err.textContent="اكتب كلمة السر"; return; }
+      err.textContent="";
+      checkPassword(v).then(function(ok){
+        if(!ok){ err.textContent="كلمة السر غلط"; if(inp) inp.value=""; return; }
+        gateUnlock();
+      });
+    };
+    if(inp) inp.onkeydown=function(e){ if(e.key==="Enter") $("gateGo").click(); };
+    $("gateForgot").onclick=function(){ $("gateAsk").hidden=true; $("gateReset").hidden=false; err.textContent=""; };
+    $("gateRecGo").onclick=function(){
+      checkRecovery(($("gateCode")||{}).value||"").then(function(ok){
+        if(!ok){ err.textContent="كود الاستعادة غلط"; return; }
+        err.textContent=""; $("gateReset").hidden=true;
+        $("gateAsk").hidden=false;
+        $("gateAsk").innerHTML='<input class="tin" id="gatePw2" type="password" placeholder="كلمة سر جديدة">'+
+          '<input class="tin" id="gatePw3" type="password" placeholder="تأكيد كلمة السر">'+
+          '<div class="acts"><button class="btn" id="gateSet" type="button">حفظ وفتح</button></div>';
+        $("gateSet").onclick=function(){
+          var p1=$("gatePw2").value||"", p2=$("gatePw3").value||"";
+          if(p1.length<4){ err.textContent="كلمة السر لازم 4 حروف أو أرقام على الأقل"; return; }
+          if(p1!==p2){ err.textContent="الكلمتين مش زي بعض"; return; }
+          var code=makeRecovery();
+          setPassword(p1,code).then(function(){
+            try{ localStorage.setItem("dr-pending-rec",code); }catch(e){}
+            gateUnlock(); showRec(code);
+          },function(){ err.textContent="مش قادر أحفظ كلمة السر على الجهاز"; });
+        };
+      });
+    };
+    try{ if(inp) inp.focus(); }catch(e){}
+  },function(){ gateHide(); });
+}
 function boot(){
   if(/^#e(=|$)/i.test(location.hash||"")){ entryMode(entryKeyFromHash()||""); return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
@@ -2401,6 +2472,8 @@ function boot(){
     try{ location.replace(location.origin+"/#m"); }catch(e){ location.hash="#m"; }
     return;
   }
+  var lg=$("lockGate"); if(lg) lg.hidden=false;
+  gateCheck();
   loadDB();
   var d=mem.draft;
   if(d && d.date){ setDate(d.date); if(!recFor(d.date) && d.v) writeForm(d.v); update(); }
