@@ -556,6 +556,11 @@ main{padding:14px 14px 190px;background:var(--bg)}
 .ropg a{display:block}
 .ropg img{width:100%;height:100px;object-fit:cover;border-radius:10px;border:1px solid #E7DDE1;display:block}
 .ropempty{color:#5A6B78;font-size:13.5px;margin:6px 0 0}
+.dlchoice{display:flex;flex-direction:column;gap:8px}
+.dlchoice button{display:flex;flex-direction:column;gap:3px;text-align:right;border:1.5px solid #EFE3E8;background:#fff;border-radius:12px;padding:11px 13px;font:inherit;cursor:pointer}
+.dlchoice button b{font-size:15px;color:#271614}
+.dlchoice button span{font-size:12.5px;color:#5A6B78}
+.dlchoice button:disabled{opacity:.55}
 .syncbadge{position:fixed;inset-inline-start:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:60;background:#fff;color:#271614;border:1.5px solid #EE438B;border-radius:999px;padding:6px 12px;font:600 12.5px/1 AppArabic,system-ui,sans-serif;box-shadow:0 6px 18px rgba(39,22,20,.14)}</style>
 <div class="toast" id="toast"></div>
 <script>
@@ -1847,10 +1852,91 @@ function dayFileCanvas(rec,imgs){
   });
   return cv;
 }
-function downloadDay(rec){
-  var base="تقرير-"+dmy(rec.date).replace(/\//g,"-");
+/* ---- one file per day, in the format the person picks, photos always inside ---- */
+function xmlEsc(t){ return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function crc32(u8){
+  if(!crc32.t){ var t=new Uint32Array(256); for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); t[n]=c>>>0; } crc32.t=t; }
+  var v=0xFFFFFFFF; for(var i=0;i<u8.length;i++) v=crc32.t[(v^u8[i])&0xFF]^(v>>>8);
+  return (v^0xFFFFFFFF)>>>0;
+}
+function zipStore(files){
+  var enc=new TextEncoder(), parts=[], central=[], offset=0;
+  files.forEach(function(f){
+    var name=enc.encode(f.name), data=f.data, crc=crc32(data), size=data.length;
+    var lh=new Uint8Array(30+name.length), dv=new DataView(lh.buffer);
+    dv.setUint32(0,0x04034b50,true); dv.setUint16(4,20,true); dv.setUint16(6,0x0800,true);
+    dv.setUint32(14,crc,true); dv.setUint32(18,size,true); dv.setUint32(22,size,true);
+    dv.setUint16(26,name.length,true);
+    lh.set(name,30); parts.push(lh,data);
+    var ch=new Uint8Array(46+name.length), cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true); cv.setUint16(4,20,true); cv.setUint16(6,20,true); cv.setUint16(8,0x0800,true);
+    cv.setUint32(16,crc,true); cv.setUint32(20,size,true); cv.setUint32(24,size,true);
+    cv.setUint16(28,name.length,true); cv.setUint32(42,offset,true);
+    ch.set(name,46); central.push(ch);
+    offset+=lh.length+size;
+  });
+  var cdSize=central.reduce(function(a,c){ return a+c.length; },0);
+  var end=new Uint8Array(22), ev=new DataView(end.buffer);
+  ev.setUint32(0,0x06054b50,true); ev.setUint16(8,files.length,true); ev.setUint16(10,files.length,true);
+  ev.setUint32(12,cdSize,true); ev.setUint32(16,offset,true);
+  return new Blob(parts.concat(central,[end]),{type:"application/zip"});
+}
+function buildXlsx(rec){
+  var c=calc(rec);
+  var rows=[["تقرير المبيعات وحركة الصندوق اليومي"],["الفرع",roBrand()],["اليوم",wd(rec.date)],["التاريخ",dmy(rec.date)],
+    ["رصيد سابق",num(rec.prev)],["مبيع كاش",num(rec.cash)],["مبيع فيزا",num(rec.visa)],["انستا باي",num(rec.insta)],
+    ["فودافون كاش",num(rec.vodafone)],["اجمالي مبيعات",c.sales],["مردود",num(rec.refund)],["مصروفات",num(rec.expense)],
+    ["الاجمالي",c.total],["رصيد تم توريده",num(rec.deposit)],["رصيد مرحل",c.carry],["ملاحظات",String(rec.notes||"")]];
+  var sd="";
+  rows.forEach(function(r,ri){
+    sd+='<row r="'+(ri+1)+'">';
+    r.forEach(function(v,ci){
+      var ref=String.fromCharCode(65+ci)+(ri+1);
+      if(typeof v==="number") sd+='<c r="'+ref+'"><v>'+v+'</v></c>';
+      else sd+='<c r="'+ref+'" t="inlineStr"><is><t>'+xmlEsc(v)+'</t></is></c>';
+    });
+    sd+='</row>';
+  });
+  var enc=new TextEncoder();
+  var files=[
+    {name:"[Content_Types].xml",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')},
+    {name:"_rels/.rels",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')},
+    {name:"xl/workbook.xml",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="التقرير" sheetId="1" r:id="rId1"/></sheets></workbook>')},
+    {name:"xl/_rels/workbook.xml.rels",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')},
+    {name:"xl/worksheets/sheet1.xml",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+sd+'</sheetData></worksheet>')}
+  ];
+  return zipStore(files);
+}
+function buildPdf(jpeg,iw,ih){
+  var out=[], len=0, offs=[];
+  function put(str){ var b=new Uint8Array(str.length); for(var i=0;i<str.length;i++) b[i]=str.charCodeAt(i)&0xFF; out.push(b); len+=b.length; }
+  function bin(u8){ out.push(u8); len+=u8.length; }
+  var pw=595, ph=Math.round(595*ih/iw);
+  put("%PDF-1.4\n");
+  function obj(n,body){ offs[n]=len; put(n+" 0 obj\n"+body+"\nendobj\n"); }
+  obj(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2,"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+pw+" "+ph+"] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>");
+  var cs="q "+pw+" 0 0 "+ph+" 0 0 cm /Im0 Do Q";
+  obj(4,"<< /Length "+cs.length+" >>\nstream\n"+cs+"\nendstream");
+  offs[5]=len;
+  put("5 0 obj\n<< /Type /XObject /Subtype /Image /Width "+iw+" /Height "+ih+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpeg.length+" >>\nstream\n");
+  bin(jpeg); put("\nendstream\nendobj\n");
+  var xref=len;
+  put("xref\n0 6\n0000000000 65535 f \n");
+  for(var i=1;i<6;i++) put(("0000000000"+offs[i]).slice(-10)+" 00000 n \n");
+  put("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+  return new Blob(out,{type:"application/pdf"});
+}
+function dlBlob(blob,name){
+  var url=URL.createObjectURL(blob), a=document.createElement("a");
+  a.href=url; a.download=name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); },9000);
+}
+function dayPhotos(rec){
   var getP=(typeof cloudPhotos==="function")?cloudPhotos(rec.date):Promise.resolve([]);
-  getP.then(function(list){
+  return getP.then(function(list){
     var urls=(list||[]).slice(0,12).map(function(p){ return p.url; });
     return Promise.all(urls.map(function(u){
       return new Promise(function(res){
@@ -1860,20 +1946,74 @@ function downloadDay(rec){
         im.src=u;
       });
     }));
-  }).then(function(imgs){
-    imgs=(imgs||[]).filter(Boolean);
-    var cv=dayFileCanvas(rec,imgs);
-    cv.toBlob(function(b){
-      if(!b){ toast("مش قادر أعمل الملف"); return; }
-      var url=URL.createObjectURL(b);
-      var a=document.createElement("a");
-      a.href=url; a.download=base+(imgs.length?"-مع-المرفقات":"")+".png";
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      setTimeout(function(){ URL.revokeObjectURL(url); },8000);
-      toast(imgs.length?("تم تحميل التقرير مع "+imgs.length+" مرفق ✓"):"تم تحميل التقرير ✓");
-    },"image/png");
-  }).catch(function(){ toast("مش قادر أعمل الملف"); });
+  }).then(function(imgs){ return (imgs||[]).filter(Boolean); });
 }
+function showDlChoice(rec){
+  var host=document.getElementById("roPhotosBox");
+  if(!host){ host=document.createElement("div"); host.id="roPhotosBox"; host.className="rophotos"; host.hidden=true; document.body.appendChild(host); }
+  host.hidden=false;
+  host.innerHTML='<div class="ropp"><div class="roph"><b>تحميل '+dmy(rec.date)+'</b>'+
+    '<button type="button" id="roPClose" aria-label="قفل">✕</button></div>'+
+    '<div class="dlchoice">'+
+      '<button type="button" data-f="xlsx"><b>اكسيل</b><span>ملف مضغوط فيه الشيت + الصور</span></button>'+
+      '<button type="button" data-f="pdf"><b>PDF</b><span>صفحة واحدة فيها الجدول + الصور</span></button>'+
+      '<button type="button" data-f="png"><b>صورة</b><span>صورة واحدة فيها الجدول + الصور</span></button>'+
+    '</div><p class="ropempty" id="dlNote"></p></div>';
+  document.getElementById("roPClose").onclick=function(){ host.hidden=true; host.innerHTML=""; };
+  host.onclick=function(ev){ if(ev.target===host){ host.hidden=true; host.innerHTML=""; } };
+  Array.prototype.forEach.call(host.querySelectorAll(".dlchoice button"),function(b){
+    b.onclick=function(){
+      var f=b.getAttribute("data-f"), note=document.getElementById("dlNote");
+      if(note) note.textContent="بجهّز الملف…";
+      Array.prototype.forEach.call(host.querySelectorAll(".dlchoice button"),function(x){ x.disabled=true; });
+      runDayFile(rec,f).then(function(name){ host.hidden=true; host.innerHTML=""; toast("تم تحميل الملف ✓ "+name); })
+        .catch(function(){
+          if(note) note.textContent="مش قادر أعمل الملف دلوقتي — جرّب تاني";
+          Array.prototype.forEach.call(host.querySelectorAll(".dlchoice button"),function(x){ x.disabled=false; });
+        });
+    };
+  });
+}
+function runDayFile(rec,fmt){
+  var base="تقرير-"+dmy(rec.date).replace(/\//g,"-");
+  return dayPhotos(rec).then(function(imgs){
+    var suffix=imgs.length?"-مع-المرفقات":"";
+    if(fmt==="png"){
+      var cv=dayFileCanvas(rec,imgs);
+      return new Promise(function(res,rej){
+        cv.toBlob(function(b){ if(!b) return rej(new Error("png")); var n=base+suffix+".png"; dlBlob(b,n); res(n); },"image/png");
+      });
+    }
+    if(fmt==="pdf"){
+      var cv2=dayFileCanvas(rec,imgs);
+      return new Promise(function(res,rej){
+        cv2.toBlob(function(b){
+          if(!b) return rej(new Error("pdf"));
+          b.arrayBuffer().then(function(buf){
+            var pdf=buildPdf(new Uint8Array(buf),cv2.width,cv2.height);
+            var n=base+suffix+".pdf"; dlBlob(pdf,n); res(n);
+          },rej);
+        },"image/jpeg",0.88);
+      });
+    }
+    return buildXlsx(rec).arrayBuffer().then(function(buf){
+      var files=[{name:base+".xlsx",data:new Uint8Array(buf)}];
+      return Promise.all(imgs.map(function(im,i){
+        return new Promise(function(res){
+          var c=document.createElement("canvas"); c.width=im.naturalWidth; c.height=im.naturalHeight;
+          c.getContext("2d").drawImage(im,0,0);
+          c.toBlob(function(bl){ if(!bl) return res(null);
+            bl.arrayBuffer().then(function(ab){ files.push({name:"مرفقات/"+(i+1)+".jpg",data:new Uint8Array(ab)}); res(1); },function(){ res(null); });
+          },"image/jpeg",0.9);
+        });
+      })).then(function(){
+        var zip=zipStore(files);
+        var n=base+"-اكسل"+suffix+".zip"; dlBlob(zip,n); return n;
+      });
+    });
+  });
+}
+function downloadDay(rec){ showDlChoice(rec); }
 function showListDay(rec,list){
   var host=$("roView");
   host.innerHTML=roDayHtml(rec,true);
