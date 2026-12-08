@@ -1618,6 +1618,19 @@ function managementMode(){
   var go=(typeof pullDays==="function")?pullDays():Promise.reject();
   go.then(paint, fail).catch(fail);
 }
+/* one-time purge of local photo copies: clears photos only, never a day or its numbers */
+function purgeLocalPhotosOnce(){
+  var K="dr-photo-purge-1";
+  try{ if(localStorage.getItem(K)==="1") return Promise.resolve(false); }catch(e){ return Promise.resolve(false); }
+  return pOpen().then(function(db){
+    return new Promise(function(res){
+      var tx=db.transaction("p","readwrite"); tx.objectStore("p").clear();
+      tx.oncomplete=function(){ try{ localStorage.setItem(K,"1"); }catch(e){} res(true); };
+      tx.onerror=function(){ res(false); };
+    });
+  }).catch(function(){ return false; });
+}
+
 /* ================= SETTINGS / NAMES ================= */
 function pendingPhotos(){
   return pAll().then(function(list){ return (list||[]).filter(function(x){ return !x.up; }).length; },function(){ return 0; });
@@ -2254,7 +2267,10 @@ function boot(){
   try{ showPendingRec(); }catch(e){}
   try{ updateSyncBadge(); }catch(e){}
   setTimeout(function(){
-    migrateDays().then(function(r){
+    purgeLocalPhotosOnce().then(function(wiped){
+      if(wiped){ try{ renderPhotos(); }catch(e){} }
+      return migrateDays();
+    }).then(function(r){
       if(r && !r.skipped && !r.empty) toastStay(migMsg(r.sent),8000);
     }).catch(function(){}).then(function(){
       return pullDays().then(function(p){
