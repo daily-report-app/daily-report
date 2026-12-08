@@ -738,7 +738,7 @@ function toastStay(msg,ms){
 }
 
 /* ---------- state ---------- */
-var st={date:todayISO(),editing:false};
+var st={date:openISO(),editing:false};
 
 /* ---------- صور تأكيد الدفع (IndexedDB) ---------- */
 var PDB=null,PURLS=[],lastPhotoBlobs=[];
@@ -2815,7 +2815,7 @@ function boot(){
   try{ recomputeChain(); }catch(e){}
   var d=mem.draft;
   if(d && d.date){ setDate(d.date); if(!recFor(d.date) && d.v) writeForm(d.v); try{ resolvePrev(d.date); }catch(e){} update(); }
-  else setDate(todayISO());
+  else setDate(openISO());
   if(curTab==="entry"){ $("actionbar").style.display=""; }
   renderPhotos();
   try{ showPendingRec(); }catch(e){}
