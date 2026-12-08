@@ -256,6 +256,16 @@ details.fx[open] summary span.ar{transform:rotate(180deg)}
     <!-- ============ HISTORY ============ -->
     <section class="view" id="viewHistory" hidden>
       <div class="card" style="padding:12px 14px"><h2 style="margin:0">الأيام المحفوظة <span class="hint" id="histCount"></span></h2></div>
+      <div class="card">
+        <h2>تقرير الشهر</h2>
+        <div class="daterow">
+          <button class="nav" id="mPrev" type="button" title="الشهر السابق">‹</button>
+          <button class="datebtn" id="mLabel" type="button">—</button>
+          <button class="nav" id="mNext" type="button" title="الشهر التالي">›</button>
+        </div>
+        <button class="btn" id="btnMonth" type="button" style="margin-top:10px">إصدار تقرير الشهر</button>
+        <p class="hint" id="mHint" style="margin:8px 0 0"></p>
+      </div>
       <div class="stack" id="histList"></div>
     </section>
 
@@ -517,7 +527,7 @@ function tab(name){
   $("tabEntry").setAttribute("aria-selected",name==="entry");
   $("tabHistory").setAttribute("aria-selected",name==="history");
   $("tabAttach").setAttribute("aria-selected",name==="attach");
-  if(name==="history") renderHistory();
+  if(name==="history"){ renderHistory(); renderMonth(); }
   if(name==="attach") renderAttach();
   update();
   window.scrollTo(0,0);
@@ -646,7 +656,16 @@ function textVersion(rec){
 
 /* ================= SHARE ================= */
 var lastRec=null,lastBlob=null,lastURL=null;
+var lastKind="day",lastName="";
+function showCanvas(cv,title,fname,kind){
+  $("reportImg").src=cv.toDataURL("image/png");
+  $("sheetTitle").textContent=title;
+  $("sheet").hidden=false; $("sheetThumbs").innerHTML=""; $("shareTip").textContent="";
+  lastKind=kind||"month"; lastName=fname||"تقرير";
+  cv.toBlob(function(b){ if(lastURL) URL.revokeObjectURL(lastURL); lastBlob=b; lastURL=URL.createObjectURL(b); },"image/png");
+}
 function showReport(rec){
+  lastKind="day"; lastName="تقرير-"+dmy(rec.date).replace(/\//g,"-");
   lastRec=rec; lastPhotoBlobs=[];
   var cv=reportCanvas(rec,2);
   $("reportImg").src=cv.toDataURL("image/png");
@@ -659,7 +678,7 @@ function showReport(rec){
 $("sheetClose").onclick=function(){ $("sheet").hidden=true; };
 $("btnShare").onclick=function(){
   var rec=lastRec; if(!rec) return;
-  var name="تقرير-"+dmy(rec.date).replace(/\//g,"-")+".png";
+  var name=(lastName||("تقرير-"+dmy(rec.date).replace(/\//g,"-")))+".png";
   var run=function(){
     if(!lastBlob){ $("shareTip").textContent="جاري تجهيز الصورة… جرّب تاني بعد لحظة."; return; }
     var file;
@@ -677,18 +696,19 @@ $("btnShare").onclick=function(){
 $("btnDownload").onclick=function(){
   if(!lastURL){ $("shareTip").textContent="جاري تجهيز الصورة… جرّب تاني بعد لحظة."; return; }
   var a=document.createElement("a"); a.href=lastURL;
-  a.download="تقرير-"+dmy(lastRec.date).replace(/\//g,"-")+".png";
+  a.download=(lastName||"تقرير")+".png";
   document.body.appendChild(a); a.click(); a.remove();
   $("shareTip").textContent="لو مفيش تحميل بدأ، اضغط مطوّلاً على الصورة فوق واختار \"حفظ الصورة\".";
 };
 $("btnLink").onclick=function(){
-  if(!lastRec) return;
+  if(!lastRec || lastKind!=="day") return;
   var u=encDay(lastRec);
   $("shareTip").textContent=u;
   if(navigator.share){ navigator.share({title:"تقرير "+dmy(lastRec.date),text:"تقرير "+dmy(lastRec.date)+" — للعرض فقط",url:u}).catch(function(){}); }
   else if(navigator.clipboard){ navigator.clipboard.writeText(u).then(function(){ toast("تم نسخ الرابط") }).catch(function(){}); }
 };
 $("btnText").onclick=function(){
+  if(lastKind==="month"){ window.open("https://wa.me/?text="+encodeURIComponent(monthText(mRecords())),"_blank"); return; }
   if(!lastRec) return;
   window.open("https://wa.me/?text="+encodeURIComponent(textVersion(lastRec)),"_blank");
 };
@@ -726,6 +746,80 @@ function renderHistory(){
     };
     list.appendChild(el);
   });
+}
+
+/* ================= MONTHLY REPORT ================= */
+var MON=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+var mcur={y:new Date().getFullYear(),m:new Date().getMonth()};
+function mKey(){ return mcur.y+"-"+("0"+(mcur.m+1)).slice(-2); }
+function mLabel(){ return MON[mcur.m]+" "+mcur.y; }
+function mRecords(){
+  var k=mKey();
+  return mem.records.filter(function(r){ return String(r.date).slice(0,7)===k; }).sort(function(a,b){ return a.date<b.date?-1:1; });
+}
+function renderMonth(){
+  if(!$("mLabel")) return;
+  $("mLabel").textContent=mLabel();
+  var n=mRecords().length;
+  $("mHint").textContent=n?(n+" يوم محفوظ في الشهر ده"):"مفيش أيام محفوظة في الشهر ده";
+  $("mNext").disabled = (mcur.y===new Date().getFullYear() && mcur.m===new Date().getMonth());
+}
+function monthCanvas(list){
+  var scale=2,W=1080,M=40,CW=W-2*M;
+  var rowH=64,headH=84,topH=132,footH=86;
+  var H=M+topH+headH+rowH*(list.length+1)+footH+M;
+  var cv=document.createElement("canvas"); cv.width=W*scale; cv.height=H*scale;
+  var c=cv.getContext("2d"); c.scale(scale,scale); c.direction="rtl"; c.textBaseline="middle";
+  c.fillStyle="#fff"; c.fillRect(0,0,W,H);
+  c.save(); rr(c,M,M,CW,H-2*M,18); c.clip();
+  c.fillStyle=BRAND; c.fillRect(M,M,CW,topH);
+  c.fillStyle="#fff"; c.textAlign="center"; c.font="700 34px "+F;
+  c.fillText("تقرير المبيعات الشهري",W/2,M+50);
+  c.font="400 24px "+F; c.fillText(mLabel()+"  ·  "+BRANCH,W/2,M+96);
+  c.restore();
+  var cols=[210,190,150,150,180], xs=[M], i;
+  for(i=0;i<cols.length;i++) xs.push(xs[i]+cols[i]);
+  var y=M+topH;
+  c.fillStyle=SOFT; c.fillRect(M,y,CW,headH);
+  c.fillStyle=BRAND; c.font="700 22px "+F; c.textAlign="center";
+  var heads=["التاريخ","اجمالي مبيعات","مردود","مصروفات","رصيد مرحل"];
+  for(i=0;i<heads.length;i++) c.fillText(heads[i],xs[i]+cols[i]/2,y+headH/2);
+  y+=headH;
+  var tS=0,tR=0,tE=0,lastCarry=0;
+  for(var k=0;k<list.length;k++){
+    var r=list[k], cl=calc(r);
+    tS+=cl.sales; tR+=num(r.refund); tE+=num(r.expense); lastCarry=cl.carry;
+    c.fillStyle=(k%2)?"#fff":"#FDF8FA"; c.fillRect(M,y,CW,rowH);
+    c.fillStyle=INK; c.font="400 21px "+F;
+    var vals=[dmy(r.date)+"  "+wd(r.date),fmt(cl.sales),fmt(r.refund),fmt(r.expense),fmt(cl.carry)];
+    for(i=0;i<vals.length;i++){ c.font=(i===4?"700 ":"400 ")+"21px "+F; c.fillStyle=(i===4?BRAND:INK); c.fillText(vals[i],xs[i]+cols[i]/2,y+rowH/2); }
+    y+=rowH;
+  }
+  c.fillStyle=SOFT; c.fillRect(M,y,CW,rowH);
+  c.fillStyle=BRAND; c.font="700 22px "+F;
+  var tot=["إجمالي الشهر",fmt(tS),fmt(tR),fmt(tE),fmt(lastCarry)];
+  for(i=0;i<tot.length;i++) c.fillText(tot[i],xs[i]+cols[i]/2,y+rowH/2);
+  y+=rowH;
+  c.fillStyle=BRAND; c.font="700 22px "+F; c.textAlign="center";
+  c.fillText(MANAGER,W/2,y+footH/2);
+  c.strokeStyle="#E2D5DA"; c.lineWidth=1.5; c.beginPath(); c.moveTo(M,y); c.lineTo(M+CW,y); c.stroke();
+  c.strokeStyle=GRID; c.lineWidth=1.4;
+  for(i=0;i<list.length+3;i++){ var yy=M+topH+headH+i*rowH; if(yy>y) break; c.beginPath(); c.moveTo(M,yy); c.lineTo(M+CW,yy); c.stroke(); }
+  for(i=1;i<xs.length;i++){ c.beginPath(); c.moveTo(xs[i],M+topH); c.lineTo(xs[i],y); c.stroke(); }
+  c.strokeStyle="#E2D5DA"; c.lineWidth=1.5; rr(c,M+0.75,M+0.75,CW-1.5,H-2*M-1.5,18); c.stroke();
+  return cv;
+}
+function monthText(list){
+  var tS=0,tR=0,tE=0,lastCarry=0,L=[];
+  L.push("تقرير المبيعات الشهري — "+mLabel());
+  L.push(BRANCH); L.push("");
+  list.forEach(function(r){ var c=calc(r); tS+=c.sales; tR+=num(r.refund); tE+=num(r.expense); lastCarry=c.carry;
+    L.push(dmy(r.date)+" · مبيعات "+fmt(c.sales)+" · مرحل "+fmt(c.carry)); });
+  L.push("");
+  L.push("إجمالي الشهر: مبيعات "+fmt(tS)+" · مردود "+fmt(tR)+" · مصروفات "+fmt(tE));
+  L.push("رصيد مرحل آخر الشهر: "+fmt(lastCarry));
+  L.push(""); L.push(MANAGER);
+  return L.join("\n");
 }
 
 /* ================= READ-ONLY SHARE LINK ================= */
@@ -808,6 +902,14 @@ $("tabEntry").onclick=function(){ tab("entry"); };
 $("tabHistory").onclick=function(){ tab("history"); };
 $("tabAttach").onclick=function(){ tab("attach"); };
 $("btnSave").onclick=save;
+$("mPrev").onclick=function(){ mcur.m--; if(mcur.m<0){mcur.m=11;mcur.y--;} renderMonth(); };
+$("mNext").onclick=function(){ mcur.m++; if(mcur.m>11){mcur.m=0;mcur.y++;} renderMonth(); };
+$("btnMonth").onclick=function(){
+  var list=mRecords();
+  if(!list.length){ toast("مفيش أيام محفوظة في الشهر ده"); return; }
+  var cv=monthCanvas(list);
+  showCanvas(cv,"تقرير "+mLabel(),"تقرير-شهر-"+mKey(),"month");
+};
 $("btnAddPhoto").onclick=function(){ $("photoInput").click(); };
 $("photoInput").onchange=function(){
   var inp=this, f=inp.files?Array.prototype.slice.call(inp.files):[];
