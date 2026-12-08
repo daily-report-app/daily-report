@@ -527,6 +527,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
     <p class="tip">الرابط فيه كل الأيام متشفّرة جواه، وبيفتح للعرض بس — محدش يقدر يعدّل منه.</p>
   </div>
 </div>
+<style id="syncbadgecss">.syncbadge{position:fixed;inset-inline-start:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:60;background:#fff;color:#271614;border:1.5px solid #EE438B;border-radius:999px;padding:6px 12px;font:600 12.5px/1 AppArabic,system-ui,sans-serif;box-shadow:0 6px 18px rgba(39,22,20,.14)}</style>
 <div class="toast" id="toast"></div>
 <script>
 (function(){
@@ -639,6 +640,120 @@ function loadImg(blob){
     im.src=u;
   });
 }
+/* ===== backend prep: photos are resized in the browser before upload ===== */
+var UP_MAX=1280, UP_Q=0.72;
+function shrinkPhoto(blob,maxDim,quality){
+  return new Promise(function(res,rej){
+    var u=URL.createObjectURL(blob),im=new Image();
+    im.onload=function(){
+      try{
+        var w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+        var s=Math.min(1,(maxDim||UP_MAX)/Math.max(w,h));
+        var cw=Math.max(1,Math.round(w*s)),ch=Math.max(1,Math.round(h*s));
+        var cv=document.createElement("canvas"); cv.width=cw; cv.height=ch;
+        var cx=cv.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,cw,ch); cx.drawImage(im,0,0,cw,ch);
+        URL.revokeObjectURL(u);
+        cv.toBlob(function(b){ if(b) res({blob:b,w:cw,h:ch,ow:w,oh:h,bytes:b.size}); else rej(new Error("noblob")); },"image/jpeg",quality||UP_Q);
+      }catch(e){ URL.revokeObjectURL(u); rej(e); }
+    };
+    im.onerror=function(){ URL.revokeObjectURL(u); rej(new Error("badimg")); };
+    im.src=u;
+  });
+}
+
+/* ===== backend prep: what is already on this phone, ready to send up once ===== */
+function collectBackup(){
+  return pAll().then(function(photos){
+    var by={}; photos.forEach(function(p){ (by[p.date]=by[p.date]||[]).push(p); });
+    var days=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; }).map(function(r){
+      return {date:r.date, savedAt:r.savedAt||0, prev:num(r.prev), sanad:num(r.sanad), cash:num(r.cash),
+              visa:num(r.visa), insta:num(r.insta), vodafone:num(r.vodafone), refund:num(r.refund),
+              expense:num(r.expense), deposit:num(r.deposit), notes:String(r.notes||""),
+              photos:(by[r.date]||[]).map(function(p){ return {ts:p.ts, name:p.name||"", blob:p.blob}; })};
+    });
+    var known={}; days.forEach(function(d){ known[d.date]=1; });
+    return {v:1, exportedAt:Date.now(), branch:BRANCH, manager:MANAGER, days:days,
+            orphanPhotos:photos.filter(function(p){ return !known[p.date]; })};
+  });
+}
+/* ===== backend: Supabase (days + photos) ===== */
+var SB={url:"https://ngvaijkdtjrebentqpgg.supabase.co",key:"sb_publishable_sqN-S6NNv-raoFpcPFY_hQ_LK9KYjyS",wk:"dr-wk"};
+function sbKey(){ try{ return localStorage.getItem(SB.wk)||""; }catch(e){ return ""; } }
+function sbSetKey(k){ try{ if(k) localStorage.setItem(SB.wk,k); else localStorage.removeItem(SB.wk); }catch(e){} }
+function sbHdr(extra){
+  var h={"apikey":SB.key,"Authorization":"Bearer "+SB.key};
+  var k=sbKey(); if(k) h["x-write-key"]=k;
+  if(extra) for(var x in extra) h[x]=extra[x];
+  return h;
+}
+function sbFetchKey(){
+  return fetch(SB.url+"/rest/v1/app_config?select=write_key",{headers:sbHdr()}).then(function(r){
+    if(!r.ok) throw new Error("key"+r.status);
+    return r.json();
+  }).then(function(a){
+    if(!a||!a.length||!a[0].write_key) throw new Error("nokey");
+    sbSetKey(a[0].write_key); return a[0].write_key;
+  });
+}
+function sbEnsureKey(){ return sbKey()?Promise.resolve(sbKey()):sbFetchKey(); }
+function dayRow(d){
+  return {date:d.date,branch:BRANCH,manager:MANAGER,prev:num(d.prev),sanad:num(d.sanad),cash:num(d.cash),
+          visa:num(d.visa),insta:num(d.insta),vodafone:num(d.vodafone),refund:num(d.refund),
+          expense:num(d.expense),deposit:num(d.deposit),notes:String(d.notes||""),saved_at:d.savedAt||0};
+}
+/* one day up. Resolves only when the server confirms the row it stored; anything else is a failure. */
+function pushDay(d){
+  return sbEnsureKey().then(function(){
+    return fetch(SB.url+"/rest/v1/days?on_conflict=date",{method:"POST",
+      headers:sbHdr({"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=representation"}),
+      body:JSON.stringify([dayRow(d)])});
+  }).then(function(r){
+    return r.text().then(function(t){
+      if(!r.ok) throw new Error("push"+r.status);
+      var a=null; try{ a=JSON.parse(t); }catch(e){}
+      if(!a||!a.length||a[0].date!==d.date) throw new Error("refused");
+      return a[0];
+    });
+  });
+}
+var BACKEND={pushDay:pushDay,fetchKey:sbFetchKey};
+function syncState(){ try{ return JSON.parse(localStorage.getItem("dr-sync")||"{}")||{}; }catch(e){ return {}; } }
+function markSynced(date,state){ var s=syncState(); s[date]={state:state,at:Date.now()}; try{ localStorage.setItem("dr-sync",JSON.stringify(s)); }catch(e){} }
+function pendingSync(){
+  var s=syncState();
+  return mem.records.filter(function(r){ var x=s[r.date]; return !x||x.state!=="sent"; }).map(function(r){ return r.date; });
+}
+var syncing=false;
+function flushSync(){
+  if(!BACKEND||!BACKEND.pushDay) return Promise.resolve({wired:false,pending:pendingSync().length});
+  if(syncing) return Promise.resolve({busy:true});
+  syncing=true;
+  var todo=pendingSync().map(function(d){ return recFor(d); }).filter(function(x){ return !!x; });
+  var sent=[],failed=[];
+  var chain=Promise.resolve();
+  todo.forEach(function(r){
+    chain=chain.then(function(){
+      return BACKEND.pushDay(r).then(function(){ markSynced(r.date,"sent"); sent.push(r.date); })
+        .catch(function(){ markSynced(r.date,"fail"); failed.push(r.date); });
+    });
+  });
+  return chain.then(function(){
+    syncing=false; updateSyncBadge();
+    return {wired:true,sent:sent,failed:failed,pending:pendingSync().length};
+  },function(e){ syncing=false; updateSyncBadge(); throw e; });
+}
+/* visible "not synced" mark: shows only while a saved day has not reached the server */
+function updateSyncBadge(){
+  var el=document.getElementById("syncBadge");
+  if(!el){
+    el=document.createElement("div"); el.id="syncBadge"; el.className="syncbadge"; el.hidden=true;
+    document.body.appendChild(el);
+  }
+  var n=pendingSync().length;
+  if(!n){ el.hidden=true; el.textContent=""; return; }
+  el.hidden=false; el.textContent="مش متزامن · "+n;
+}
+
 function renderPhotos(){
   var box=$("photoThumbs"); if(!box) return;
   pList(st.date).then(function(items){
@@ -1566,6 +1681,8 @@ function save(){
   mem.draft=null; saveDB();
   st.editing=true; $("btnSaveLabel").textContent="حفظ التعديلات";
   showReport(rec); toast("تم الحفظ ✓");
+  updateSyncBadge();
+  setTimeout(function(){ flushSync(); },60);
 }
 
 function boot(){
@@ -1584,6 +1701,7 @@ function boot(){
   if(curTab==="entry"){ $("actionbar").style.display=""; }
   renderPhotos();
   try{ showPendingRec(); }catch(e){}
+  try{ updateSyncBadge(); }catch(e){}
 }
 var booted=false;
 function bootOnce(){ if(booted) return; booted=true; try{ boot(); }catch(e){} }
@@ -1592,6 +1710,9 @@ if(document.fonts && document.fonts.load){
     .then(function(){ document.fonts.ready.then(bootOnce); }).catch(bootOnce);
   setTimeout(bootOnce,700);
 } else bootOnce();
+
+
+
 })();
 </script>
 <script>if(location.protocol==="https:"&&"serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script></body>
