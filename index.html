@@ -1584,7 +1584,11 @@ function decDay(txt){
   });
   return rec;
 }
-function permLink(){ return location.origin+location.pathname+"#m"; }
+function permLink(){
+  var path=location.pathname.replace(/index\.html$/,"");
+  if(/^\/[^\/]+\/$/.test(path) || path==="/") return location.origin+"/#m";
+  return location.origin+path+"#m";
+}
 /* ===== permanent management link: #m reads the days from the server, read-only ===== */
 function managementMode(){
   var host=$("roView");
