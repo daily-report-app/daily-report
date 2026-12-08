@@ -1319,6 +1319,19 @@ $("photoInput").onchange=function(){
   pAdd(st.date,f).then(function(){ renderPhotos(); toast("تمت إضافة الصورة"); }).catch(function(){ toast("مش قادر أحفظ الصورة على الجهاز") });
 };
 
+function save(){
+  var v=readForm(), rec={date:st.date};
+  NUMF.forEach(function(k){ rec[k]=num(v[k]); });
+  rec.notes=v.notes; rec.savedAt=Date.now();
+  var found=false;
+  mem.records=mem.records.map(function(r){ if(r.date===st.date){ found=true; return rec; } return r; });
+  if(!found) mem.records.push(rec);
+  mem.records.sort(function(a,b){ return a.date<b.date?-1:1; });
+  mem.draft=null; saveDB();
+  st.editing=true; $("btnSaveLabel").textContent="حفظ التعديلات";
+  showReport(rec); toast("تم الحفظ ✓");
+}
+
 function boot(){
   var hm=/^#v=(.*)$/.exec(location.hash||"");
   if(hm){ showShared(hm[1]); return; }
