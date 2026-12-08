@@ -251,6 +251,9 @@ main{padding:14px 14px 190px;background:var(--bg)}
 .rov .foot{color:#271614;border-top:1px solid #F0E8EA;padding-top:12px;margin-top:0;font-size:14.5px}
 .robtns{display:flex;gap:8px;margin-top:12px}
 .robtns .btn{flex:1;margin:0}
+/* saved-day detail opened from السجل: same report table, full-screen over the app */
+#dayView{position:fixed;inset:0;z-index:55;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:0 auto}
+#dayView .foot{margin-top:0}
 @media (min-width:700px){
   .rov .band h1{font-size:22px}
   .rov td{padding:13px 10px}
@@ -427,6 +430,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
   </div>
 </div>
 <div class="rov" id="roView" hidden></div>
+<div class="rov" id="dayView" hidden></div>
 <div class="lockwrap" id="lockModal" hidden>
   <div class="lockcard">
     <h3 id="lockTitle">محتاج كلمة السر</h3>
@@ -970,7 +974,7 @@ function renderHistory(){
       '<div class="amt"><b>'+fmt(c.carry)+'</b><span>رصيد مرحل</span></div>'+
       '<button class="del" title="حذف">✕</button>';
     el.onclick=function(e){ if(e.target.classList.contains("del")) return;
-      setDate(r.date); tab("entry"); };
+      openDayView(r); };
     var del=el.querySelector(".del");
     del.onclick=function(e){
       e.stopPropagation();
@@ -983,6 +987,38 @@ function renderHistory(){
     };
     list.appendChild(el);
   });
+}
+
+/* ---- saved-day detail (from السجل, stays in place instead of jumping to the entry tab) ---- */
+function dayViewRows(rec){
+  var c=calc(rec);
+  return [["رصيد سابق",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
+          ["اجمالي مبيعات",c.sales,"strong"],["مردود",rec.refund,""],["مصروفات",rec.expense,""],["الاجمالي",c.total,"strong"],
+          ["رصيد تم توريده",rec.deposit,""],["رصيد مرحل",c.carry,"strong"]];
+}
+function dayViewHtml(rec){
+  var html='<div class="band"><h1>تقرير المبيعات وحركة الصندوق اليومي</h1><p>'+BRANCH+'</p></div>';
+  html+='<div class="card2"><div class="ro">يوم محفوظ — تقدر تعدّله</div>'+
+        '<div class="rhead"><span>اليوم / '+wd(rec.date)+'</span><span>'+dmy(rec.date)+'</span></div><table>';
+  dayViewRows(rec).forEach(function(r){ html+='<tr class="'+r[2]+'"><td>'+r[0]+'</td><td>'+fmt(r[1])+' ج.م</td></tr>'; });
+  html+='</table>';
+  if(rec.notes) html+='<p style="margin:12px 0 0;color:#7A6B6E;font-size:13px">ملاحظات: '+String(rec.notes).replace(/[<>&]/g,"")+'</p>';
+  html+='<div class="foot">'+MANAGER+'</div></div>';
+  html+='<div class="robtns"><button class="btn ghost" id="dvBack" type="button">‹ رجوع</button>'+
+        '<button class="btn" id="dvEdit" type="button">تعديل</button></div>';
+  return html;
+}
+function openDayView(rec){
+  var h=$("dayView"); if(!h||!rec) return;
+  h.innerHTML=dayViewHtml(rec);
+  h.hidden=false;
+  h.scrollTop=0;
+  var b=$("dvBack"); if(b) b.onclick=function(){ closeDayView(); };
+  var e=$("dvEdit"); if(e) e.onclick=function(){ closeDayView(); setDate(rec.date); tab("entry"); };
+}
+function closeDayView(){
+  var h=$("dayView"); if(!h) return;
+  h.hidden=true; h.innerHTML="";
 }
 
 /* ================= PASSWORD GATE ================= */
