@@ -519,10 +519,10 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <input class="tin" id="keyIn" dir="ltr" autocomplete="off" placeholder="الصق المفتاح هنا">
       <div class="acts"><button class="btn ghost" id="btnKeySave" type="button">حفظ المفتاح</button></div>
       <label class="flab">كود رابط الإدارة</label>
-      <div>
-        <p class="tip">كود من 4 لـ 8 أرقام. رابط الإدارة (#m) هيطلبه قبل ما يعرض أي أرقام، والتحقق منه على السيرفر.</p>
-        <input class="tin" id="mgCode" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="كود من 4 لـ 8 أرقام">
-        <div class="acts"><button class="btn" id="btnMgSave" type="button">حفظ كود الإدارة</button></div>
+      <div style="border:2px solid #EC2D7B;border-radius:12px;padding:10px;background:#FFF5F9">
+        <p class="tip" style="margin:0 0 6px;color:#8A1140"><b>اكتب الكود في الخانة اللي تحت دي</b> — من 4 لـ 8 أرقام. رابط الإدارة (#m) هيطلبه قبل ما يعرض أي أرقام، والتحقق منه على السيرفر.</p>
+        <input class="tin" id="mgCode" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="اكتب الكود هنا" style="border:2px solid #EC2D7B;font-size:18px;text-align:center;letter-spacing:4px">
+        <div class="acts"><button class="btn" id="btnMgSave" type="button">حفظ الكود</button></div>
         <p class="tip" id="mgMsg" style="margin:8px 0 0"></p>
       </div>
       <label class="flab">اللينكات</label>
@@ -1838,6 +1838,7 @@ $("btnSettings").onclick=function(){
   $("setBranch").value=BRANCH; $("setManager").value=MANAGER;
   $("setSheet").hidden=false;
   try{ renderUpStatus(); }catch(e){}
+  try{ fillLinks(); }catch(e){}
 };
 
 /* ---- visible sync button: pull, then push what is unsent, then say what happened ---- */
@@ -1960,13 +1961,16 @@ $("btnSaveNames").onclick=function(){
 var ENTRY=null;
 function entryKeyFromHash(){ var m=/^#e=(.+)$/.exec(location.hash||""); return m?decodeURIComponent(m[1]):null; }
 function sbFetchEntryKey(){
-  return fetch(SB.url+"/rest/v1/app_config?select=entry_key&id=eq.1",{headers:sbHdr()})
-    .then(function(r){ return r.ok?r.json():[]; })
-    .then(function(rows){ var k=rows&&rows[0]&&rows[0].entry_key; return k?String(k):null; });
+  var k=sbKey();
+  if(!k) return Promise.reject(new Error("nokey"));
+  return fetch(SB.url+"/rest/v1/rpc/get_entry_key",{method:"POST",headers:sbHdr({"Content-Type":"application/json"}),
+    body:JSON.stringify({p_key:k})}).then(function(r){
+      if(!r.ok) throw new Error("key"+r.status);
+      return r.text();
+    }).then(function(t){ var v=null; try{ v=JSON.parse(t); }catch(e){} return v?String(v):null; });
 }
 function entryLink(k){
-  var base=location.origin+location.pathname.replace(/index\.html$/,"");
-  if(!/\/$/.test(base)) base=base.replace(/[^\/]*$/,"");
+  var base=shortBase();
   return base+"#e="+encodeURIComponent(k);
 }
 function entryPushDay(d){
@@ -2107,17 +2111,14 @@ function entAddFiles(files){
   chain.then(function(){ if(done) toast("تمت إضافة "+done+" صورة"); entRender(); },
     function(){ toast("مش قادر أرفع الصورة — جرّب تاني"); entRender(); });
 }
-function appLink(){
-  var base=location.origin+location.pathname.replace(/index\.html$/,"");
-  if(!/\/$/.test(base)) base=base.replace(/[^\/]*$/,"");
-  return base;
-}
+function shortBase(){ return location.origin+"/"; }
+function appLink(){ return shortBase(); }
 function fillLinks(){
   if($("lnkMain")) $("lnkMain").value=appLink();
   if($("lnkAdmin")) $("lnkAdmin").value=permLink();
   if($("lnkDay")) $("lnkDay").value="…";
   sbFetchEntryKey().then(function(ek){ if(ek&&$("lnkDay")) $("lnkDay").value=entryLink(ek); },
-    function(){ if($("lnkDay")) $("lnkDay").value="مش قادر أجيبه دلوقتي — اتأكد من النت"; });
+    function(){ if($("lnkDay")) $("lnkDay").value="محتاج مفتاح الجهاز عشان يظهر — حطه من فوق وتاني جرّب"; });
 }
 function copyLink(id){
   var el=$(id); var v=el?el.value:"";
