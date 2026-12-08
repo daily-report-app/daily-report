@@ -657,6 +657,15 @@ function calc(v){
   return {sales:Math.round(sales*100)/100,total:Math.round(total*100)/100,carry:Math.round(carry*100)/100};
 }
 function recFor(iso){ for(var i=0;i<mem.records.length;i++) if(mem.records[i].date===iso) return mem.records[i]; return null; }
+/* a saved day whose opening balance was never entered shows the previous day's carry,
+   without changing what is stored */
+function shownPrev(rec){
+  var v=num(rec&&rec.prev);
+  if(v) return {value:v,auto:false,from:null};
+  var cb=carryBefore(String(rec&&rec.date));
+  if(cb && cb.from && num(cb.value)) return {value:num(cb.value),auto:true,from:cb.from};
+  return {value:0,auto:false,from:null};
+}
 function carryBefore(iso){
   var best=null;
   mem.records.forEach(function(r){ if(r.date<iso && (!best||r.date>best.date)) best=r; });
@@ -1063,7 +1072,11 @@ function writeForm(v){
 function setDate(iso,keepValues){
   st.date=iso; $("f_date").value=iso; $("dateText").textContent=dmy(iso); $("weekday").textContent=wd(iso);
   var rec=recFor(iso);
-  if(rec){ st.editing=true; writeForm(rec); $("btnSaveLabel").textContent="حفظ التعديلات"; }
+  if(rec){ st.editing=true; writeForm(rec); $("btnSaveLabel").textContent="حفظ التعديلات";
+    var sp=shownPrev(rec);
+    if(sp.auto){ var fp0=$("f_prev"); if(fp0) fp0.value=String(sp.value);
+      $("prevHint").textContent="تلقائي من رصيد مرحل يوم "+dmy(sp.from)+" — اليوم ده محفوظ من غير رصيد سابق"; }
+  }
   else{
     st.editing=false;
     if(!keepValues){
