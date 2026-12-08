@@ -618,7 +618,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
 .syncbadge{position:fixed;inset-inline-start:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:60;background:#fff;color:#271614;border:1.5px solid #EE438B;border-radius:999px;padding:6px 12px;font:600 12.5px/1 AppArabic,system-ui,sans-serif;box-shadow:0 6px 18px rgba(39,22,20,.14)}</style>
 
 /* the unsynced pill must not sit on top of the report sheet's buttons */
-#sheet:not([hidden]) ~ #syncBadge{display:none}<div class="toast" id="toast"></div>
+body:has(#sheet:not([hidden])) #syncBadge{display:none}<div class="toast" id="toast"></div>
 <script>
 (function(){
 "use strict";
