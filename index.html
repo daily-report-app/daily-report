@@ -249,6 +249,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
 .rov tr.strong td{background:#FCE9F1}
 .rov tr.strong td:last-child{color:#EE438B}
 .rov .foot{color:#271614;border-top:1px solid #F0E8EA;padding-top:12px;margin-top:0;font-size:14.5px}
+.rov .stamp{margin:9px 0 0;color:#7A6B6E;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
 .robtns{display:flex;gap:8px;margin-top:12px}
 .robtns .btn{flex:1;margin:0}
 /* saved-day detail opened from السجل: same report table, full-screen over the app */
@@ -395,6 +396,7 @@ main{padding:14px 14px 190px;background:var(--bg)}
         </div>
         <button class="btn" id="btnMonth" type="button" style="margin-top:10px">إصدار تقرير الشهر</button>
         <button class="btn ghost" id="btnAllLink" type="button" style="margin-top:8px">رابط قراءة للإدارة (كل الأيام)</button>
+        <p class="hint" id="linkNote" style="margin:6px 0 0">الرابط بياخد الأرقام زي ما هي وقت عمله — بعد أي تعديل اعمل رابط جديد.</p>
         <p class="hint" id="mHint" style="margin:8px 0 0"></p>
       </div>
       <div class="stack" id="histList"></div>
@@ -691,8 +693,13 @@ function setDate(iso,keepValues){
   $("lockModal").hidden=true; pending=null;
   if(rec && needsAuth(rec)){
     lockForm(true);
-    askAuth(rec,"edit",function(){ UNLOCKED[iso]=1; lockForm(false); toast("اتفتح اليوم ✓"); });
-  } else lockForm(false);
+    askAuth(rec,"edit",function(){ UNLOCKED[iso]=1; lastFreeISO=iso; lockForm(false); toast("اتفتح اليوم ✓"); }, function(){
+      lockForm(false);
+      var back=(lastFreeISO && lastFreeISO!==iso)?lastFreeISO:null;
+      if(back){ setDate(back,true); toast("اليوم ده مقفول — رجعناك لـ "+dmy(back)); }
+      else { openDayView(rec,"history"); toast("اليوم ده مقفول — اضغط تعديل واكتب كلمة السر"); }
+    });
+  } else { lockForm(false); lastFreeISO=iso; }
   renderPhotos();
   update();
 }
@@ -1008,12 +1015,12 @@ function dayViewHtml(rec){
         '<button class="btn" id="dvEdit" type="button">تعديل</button></div>';
   return html;
 }
-function openDayView(rec){
+function openDayView(rec,backTab){
   var h=$("dayView"); if(!h||!rec) return;
   h.innerHTML=dayViewHtml(rec);
   h.hidden=false;
   h.scrollTop=0;
-  var b=$("dvBack"); if(b) b.onclick=function(){ closeDayView(); };
+  var b=$("dvBack"); if(b) b.onclick=function(){ closeDayView(); if(backTab) tab(backTab); };
   var e=$("dvEdit"); if(e) e.onclick=function(){
     if(needsAuth(rec)){
       askAuth(rec,"edit",function(){ UNLOCKED[rec.date]=1; lockForm(false); closeDayView(); setDate(rec.date); tab("entry"); });
@@ -1026,7 +1033,7 @@ function closeDayView(){
 }
 
 /* ================= PASSWORD GATE ================= */
-var GRACE=2*60*60*1000, ADB=null, UNLOCKED={}, pending=null;
+var GRACE=2*60*60*1000, ADB=null, UNLOCKED={}, pending=null, pendingCancel=null, lastFreeISO=null;
 function aOpen(){
   return new Promise(function(res,rej){
     if(ADB) return res(ADB);
@@ -1067,12 +1074,12 @@ function lockForm(on){
   if($("btnSave")) $("btnSave").disabled=on;
   if($("btnAddPhoto")) $("btnAddPhoto").disabled=on;
 }
-function askAuth(rec,mode,ok){
+function askAuth(rec,mode,ok,onCancel){
   var m=$("lockModal"), t=(mode==="delete")?"تأكيد حذف يوم محفوظ":"اليوم ده محفوظ من أكتر من ساعتين";
   $("lockTitle").textContent=t;
   $("lockSub").textContent=(mode==="delete")?"الحذف محتاج كلمة السر.":"التعديل بعد ساعتين محتاج كلمة السر.";
   $("lockErr").textContent=""; $("pwIn").value=""; $("pw1").value=""; $("pw2").value=""; $("recIn").value="";
-  m.hidden=false; pending=ok;
+  m.hidden=false; pending=ok; pendingCancel=onCancel||null;
   aGet().then(function(a){
     var has=!!(a&&a.hash);
     $("lockSet").hidden=has; $("lockAsk").hidden=!has; $("lockRec").hidden=true; $("lockReset").hidden=true; $("lockCancel").hidden=false;
@@ -1081,9 +1088,14 @@ function askAuth(rec,mode,ok){
 }
 function closeLock(cancelled){
   $("lockModal").hidden=true;
-  if(cancelled){ pending=null; }
+  if(cancelled){
+    pending=null;
+    var c=pendingCancel; pendingCancel=null;
+    if(c) c();
+  }
 }
 function unlockAndRun(){
+  pendingCancel=null;
   if(pending){ var f=pending; pending=null; $("lockModal").hidden=true; lockForm(false); f(); }
   else { $("lockModal").hidden=true; lockForm(false); }
 }
@@ -1344,7 +1356,7 @@ function pickDel(iso){
 }
 
 /* ================= ALL-DAYS READ-ONLY LINK ================= */
-var ROB=null, ROM=null;
+var ROB=null, ROM=null, ROT=null;
 function b36(n){ n=Math.round((Number(n)||0)*100); var neg=n<0; n=Math.abs(n); return (neg?"-":"")+n.toString(36); }
 function ub36(t){ var st=String(t==null?"":t), neg=st.charAt(0)==="-"; var n=parseInt(neg?st.slice(1):st,36); if(!isFinite(n)) n=0; return (neg?-1:1)*(n/100); }
 function b64u(txt){ return btoa(unescape(encodeURIComponent(String(txt)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
@@ -1369,14 +1381,20 @@ function unpackRows(rows){
   });
   return out;
 }
+function stampTxt(ts){
+  var d=new Date(Number(ts)||0);
+  if(!ts||!isFinite(d.getTime())) return "";
+  var h=d.getHours(), ap=h<12?"ص":"م", h12=h%12; if(h12===0) h12=12;
+  return dmy(isoOf(d))+" · "+h12+":"+("0"+d.getMinutes()).slice(-2)+" "+ap;
+}
 function encAll(){
   var recs=mem.records.slice().sort(function(a,b){ return a.date<b.date?-1:1; });
-  var json=JSON.stringify({b:BRANCH,m:MANAGER,r:packRows(recs)});
+  var json=JSON.stringify({b:BRANCH,m:MANAGER,t:Date.now(),r:packRows(recs)});
   return Promise.resolve(location.origin+location.pathname+"#l=j"+b64u(json));
 }
 function decAll(txt){
   var t=String(txt||"");
-  function fin(str){ var o=JSON.parse(str); ROB=o.b||null; ROM=o.m||null; return unpackRows(o.r); }
+  function fin(str){ var o=JSON.parse(str); ROB=o.b||null; ROM=o.m||null; ROT=o.t||null; return unpackRows(o.r); }
   if(t.charAt(0)==="j"){ try{ return Promise.resolve(fin(ub64u(t.slice(1)))); }catch(e){ return Promise.reject(e); } }
   if(t.charAt(0)==="z"){
     if(!window.DecompressionStream) return Promise.reject(new Error("nodecomp"));
@@ -1401,6 +1419,7 @@ function roDayHtml(rec,withBack){
   rows.forEach(function(r){ html+='<tr class="'+r[2]+'"><td>'+r[0]+'</td><td>'+fmt(r[1])+' ج.م</td></tr>'; });
   html+='</table>';
   if(rec.notes) html+='<p style="margin:12px 0 0;color:#5A6B78;font-size:13px">ملاحظات: '+String(rec.notes).replace(/[<>&]/g,"")+'</p>';
+  if(ROT) html+='<p class="stamp">الرابط اتعمل '+stampTxt(ROT)+'</p>';
   html+='<div class="foot">'+roBoss()+'</div></div>';
   html+='<div class="robtns">'+
         (withBack?'<button class="btn ghost" id="roBack" type="button">‹ رجوع لكل الأيام</button>':'')+
@@ -1414,6 +1433,7 @@ function showList(recs){
   var sorted=recs.slice().sort(function(a,b){ return a.date<b.date?1:-1; });
   var html='<div class="band"><h1>تقرير المبيعات وحركة الصندوق</h1><p>'+roBrand()+'</p></div>';
   html+='<div class="card2"><div class="ro">نسخة للعرض فقط — '+sorted.length+' يوم، مش ممكن تتعدّل</div>';
+  if(ROT) html+='<p class="stamp">الرابط اتعمل '+stampTxt(ROT)+'</p>';
   sorted.forEach(function(r,i){
     var c=calc(r);
     html+='<button class="lrow" type="button" data-i="'+i+'">'+
