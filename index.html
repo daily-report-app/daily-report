@@ -1621,12 +1621,18 @@ function managementMode(){
 /* one-time purge of local photo copies: clears photos only, never a day or its numbers */
 function purgeLocalPhotosOnce(){
   var K="dr-photo-purge-1";
-  try{ if(localStorage.getItem(K)==="1") return Promise.resolve(false); }catch(e){ return Promise.resolve(false); }
-  return pOpen().then(function(db){
-    return new Promise(function(res){
-      var tx=db.transaction("p","readwrite"); tx.objectStore("p").clear();
-      tx.oncomplete=function(){ try{ localStorage.setItem(K,"1"); }catch(e){} res(true); };
-      tx.onerror=function(){ res(false); };
+  try{ if(localStorage.getItem(K)==="1") return Promise.resolve(false); }catch(e){}
+  return pAll().then(function(list){
+    var ids=(list||[]).map(function(x){ return x.id; }).filter(function(x){ return x!=null; });
+    if(!ids.length){ try{ localStorage.setItem(K,"1"); }catch(e){} return false; }
+    var chain=Promise.resolve();
+    ids.forEach(function(id){ chain=chain.then(function(){ return pDel(id); }); });
+    return chain.then(function(){
+      return pAll().then(function(rest){
+        if(rest && rest.length) return false;            /* not empty: try again on the next open */
+        try{ localStorage.setItem(K,"1"); }catch(e){}
+        return true;
+      });
     });
   }).catch(function(){ return false; });
 }
