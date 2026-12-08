@@ -2020,26 +2020,44 @@ function entryPrevCarry(){
     headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify({p_key:(ENTRY&&ENTRY.key)||""})})
     .then(function(r){ return r.ok?r.json():null; })
     .then(function(o){
-      if(!o||!o.from) return null;
-      return {value:Number(o.prev)||0,from:String(o.from)};
-    },function(){ return null; });
+      if(!o) return {ok:false};
+      if(!o.from) return {ok:true,value:0,from:null};
+      return {ok:true,value:Number(o.prev)||0,from:String(o.from)};
+    },function(){ return {ok:false}; });
 }
 function entryLoadToday(){
   var d=entryTodayISO();
+  var pending=function(t){ var fp=$("f_prev"); if(fp) fp.value=""; var h=$("prevHint"); if(h) h.textContent=t; };
+  var apply=function(p){
+    var fp=$("f_prev"), h=$("prevHint");
+    if(p.from){ if(fp) fp.value=String(p.value); if(h) h.textContent="محسوب تلقائي من رصيد مرحل يوم "+dmy(p.from)+" — مقفول"; }
+    else { if(fp) fp.value="0"; if(h) h.textContent="أول يوم مسجّل — الرصيد 0 ومقفول"; }
+    try{ update(); }catch(e){}
+  };
+  var tries=0;
+  var loadCarry=function(){
+    return entryPrevCarry().then(function(p){
+      if(p && p.ok) { apply(p); return true; }
+      tries++;
+      if(tries>=4){ var h=$("prevHint"); if(h) h.textContent="مش قادر أجيب رصيد سابق دلوقتي — اضغط مزامنة أو افتح اللينك تاني"; return false; }
+      pending("بيحسب رصيد سابق… (بيحاول تاني)");
+      return new Promise(function(res){ setTimeout(function(){ res(loadCarry()); },2500); });
+    });
+  };
+  pending("بيحسب رصيد سابق…");
   return fetch(SB.url+"/rest/v1/days?select=*&date=eq."+d,{headers:sbHdr()})
-    .then(function(r){ return r.ok?r.json():[]; })
+    .then(function(r){ if(!r.ok) throw new Error("d"+r.status); return r.json(); })
     .then(function(rows){
       mem.records=[]; if(rows&&rows.length) mem.records.push(cloudRec(rows[0]));
-      saveDB(); setDate(d); renderHistory(); update();
+      saveDB(); setDate(d); renderHistory();
       var lb=$("btnSaveLabel"); if(lb) lb.textContent="حفظ اليوم";
-      if(!(rows&&rows.length)) return entryPrevCarry().then(function(p){
-        if(!p) return;
-        var fp=$("f_prev");
-        if(fp && !String(fp.value||"").length){ fp.value=String(p.value); }
-        var h=$("prevHint"); if(h) h.textContent="محسوب تلقائي من رصيد مرحل يوم "+dmy(p.from)+" — مقفول";
-        update();
-      });
-    },function(){ mem.records=[]; saveDB(); setDate(d); });
+      pending("بيحسب رصيد سابق…"); tries=0;
+      return loadCarry();
+    },function(){
+      mem.records=[]; saveDB(); setDate(d);
+      pending("مش قادر أوصل للسيرفر — بيحاول تاني…"); tries=0;
+      return loadCarry();
+    });
 }
 function entryTodayISO(){ return todayISO(); }
 function entryMode(key){
