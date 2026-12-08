@@ -488,10 +488,11 @@ main{padding:14px 14px 190px;background:var(--bg)}
       <label class="flab" for="keyIn">مفتاح جهاز تاني</label>
       <input class="tin" id="keyIn" dir="ltr" autocomplete="off" placeholder="الصق المفتاح هنا">
       <div class="acts"><button class="btn ghost" id="btnKeySave" type="button">حفظ المفتاح</button></div>
-      <label class="flab">لينك مسؤول الفرع — تسجيل اليوم فقط</label>
-      <input class="tin" id="entLink" readonly dir="ltr" style="font-size:12px">
-      <div class="acts"><button class="btn" id="btnEntCopy" type="button">نسخ لينك المسؤول</button></div>
-      <p class="tip" id="entMsg">اللينك ده بيفتح تسجيل يوم النهارده بس: مفيش سجل ولا إعدادات ولا لينك إدارة، ومفيهوش مفتاحك. السيرفر نفسه بيرفض أي كتابة على يوم تاني من اللينك ده.</p>
+      <label class="flab">اللينكات</label>
+      <div class="lnkrow"><b>الرئيسي</b><input class="tin" id="lnkMain" readonly dir="ltr"><button class="btn ghost" id="cpMain" type="button">نسخ</button></div>
+      <div class="lnkrow"><b>الإدارة</b><input class="tin" id="lnkAdmin" readonly dir="ltr"><button class="btn ghost" id="cpAdmin" type="button">نسخ</button></div>
+      <div class="lnkrow"><b>اليومية</b><input class="tin" id="lnkDay" readonly dir="ltr"><button class="btn ghost" id="cpDay" type="button">نسخ</button></div>
+      <p class="tip" id="entMsg">اليومية للمسؤول: تسجيل يوم النهارده بس. السيرفر بيرفض أي كتابة على يوم تاني من اللينك ده.</p>
     </div>
     <p class="tip" id="keyMsg"></p>
     <label class="flab">حالة الرفع</label>
@@ -1117,6 +1118,10 @@ function renderAttach(){
   });
 }
 
+.lnkrow{display:flex;gap:8px;align-items:center;margin:6px 0}
+.lnkrow>b{flex:0 0 58px;font-size:13px;color:#33414D}
+.lnkrow>.tin{flex:1;font-size:12px;padding:8px 10px}
+.lnkrow>.btn{flex:0 0 auto;padding:8px 12px;font-size:13px}
 /* ---------- live update ---------- */
 function update(){
   var v=readForm(), c=calc(v);
@@ -1760,7 +1765,7 @@ $("btnKeyShow").onclick=function(){
     return sbEnsureKey().then(function(k){
       $("keyVal").value=k; $("keyLock").hidden=true; $("keyOpen").hidden=false;
       keyMsg("المفتاح ده هو اللي بيخلي أي جهاز يرفع. انسخه وحطه على الجهاز التاني.",true);
-      sbFetchEntryKey().then(function(ek){ if(ek&&$("entLink")) $("entLink").value=entryLink(ek); },function(){});
+      fillLinks();
     }).catch(function(){ keyMsg("مش قادر أجيب المفتاح دلوقتي — اتأكد من النت وجرب تاني"); });
   }).catch(function(){ keyMsg("كلمة السر غلط"); });
 };
@@ -1860,13 +1865,28 @@ function entryMode(key){
   }
   entryLoadToday();
 }
-$("btnEntCopy").onclick=function(){
-  var v=($("entLink")||{}).value||"";
-  if(!v){ $("entMsg").textContent="افتح المفتاح الأول عشان اللينك يظهر"; return; }
-  var done=function(){ $("entMsg").textContent="اتنسخ ✓"; };
-  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done,function(){ done(); });
-  else done();
-};
+function appLink(){
+  var base=location.origin+location.pathname.replace(/index\.html$/,"");
+  if(!/\/$/.test(base)) base=base.replace(/[^\/]*$/,"");
+  return base;
+}
+function fillLinks(){
+  if($("lnkMain")) $("lnkMain").value=appLink();
+  if($("lnkAdmin")) $("lnkAdmin").value=permLink();
+  if($("lnkDay")) $("lnkDay").value="…";
+  sbFetchEntryKey().then(function(ek){ if(ek&&$("lnkDay")) $("lnkDay").value=entryLink(ek); },
+    function(){ if($("lnkDay")) $("lnkDay").value="مش قادر أجيبه دلوقتي — اتأكد من النت"; });
+}
+function copyLink(id){
+  var el=$(id); var v=el?el.value:"";
+  if(!v||v==="…"){ if($("entMsg")) $("entMsg").textContent="اللينك لسه بيتحمّل — جرّب تاني"; return; }
+  var done=function(){ if($("entMsg")) $("entMsg").textContent="اتنسخ ✓"; };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done,done);
+  else { try{ el.removeAttribute("readonly"); el.select(); document.execCommand("copy"); el.setAttribute("readonly","readonly"); done(); }catch(e){ done(); } }
+}
+$("cpMain").onclick=function(){ copyLink("lnkMain"); };
+$("cpAdmin").onclick=function(){ copyLink("lnkAdmin"); };
+$("cpDay").onclick=function(){ copyLink("lnkDay"); };
 
 /* ---------- change password ---------- */
 function cpOpen(){
