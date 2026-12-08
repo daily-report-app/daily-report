@@ -894,58 +894,69 @@ function renderMonth(){
   $("mNext").disabled = (mcur.y===new Date().getFullYear() && mcur.m===new Date().getMonth());
 }
 function monthCanvas(list){
-  var scale=2,W=1080,M=40,CW=W-2*M;
-  var rowH=64,headH=84,topH=132,footH=86;
-  var H=M+topH+headH+rowH*(list.length+1)+footH+M;
+  var scale=2,W=800,M=28,CW=W-2*M;
+  var topH=112, cardH=132, gap=14, footH=74;
+  var H=M+topH+gap+list.length*(cardH+gap)+cardH+gap+footH+M;
   var cv=document.createElement("canvas"); cv.width=W*scale; cv.height=H*scale;
   var c=cv.getContext("2d"); c.scale(scale,scale); c.direction="rtl"; c.textBaseline="middle";
   c.fillStyle="#fff"; c.fillRect(0,0,W,H);
-  c.save(); rr(c,M,M,CW,H-2*M,18); c.clip();
+  c.save(); rr(c,M,M,CW,topH,18); c.clip();
   c.fillStyle=BRAND; c.fillRect(M,M,CW,topH);
-  c.fillStyle="#fff"; c.textAlign="center"; c.font="700 34px "+F;
-  c.fillText("تقرير المبيعات الشهري",W/2,M+50);
-  c.font="400 24px "+F; c.fillText(mLabel()+"  ·  "+BRANCH,W/2,M+96);
+  c.fillStyle="#fff"; c.textAlign="center"; c.font="700 30px "+F;
+  c.fillText("تقرير المبيعات الشهري",W/2,M+42);
+  c.font="400 21px "+F; c.fillText(mLabel()+"  ·  "+BRANCH,W/2,M+80);
   c.restore();
-  var cols=[210,190,150,150,180], xs=[M], i;
-  for(i=0;i<cols.length;i++) xs.push(xs[i]+cols[i]);
-  var y=M+topH;
-  c.fillStyle=SOFT; c.fillRect(M,y,CW,headH);
-  c.fillStyle=BRAND; c.font="700 22px "+F; c.textAlign="center";
-  var heads=["التاريخ","اجمالي مبيعات","مردود","مصروفات","رصيد مرحل"];
-  for(i=0;i<heads.length;i++) c.fillText(heads[i],xs[i]+cols[i]/2,y+headH/2);
-  y+=headH;
-  var tS=0,tR=0,tE=0,lastCarry=0;
+  function pair(xr,cy,label,val,big){
+    c.textAlign="right";
+    c.font="400 17px "+F; c.fillStyle="#5A6B78";
+    var lw=c.measureText(label).width;
+    c.fillText(label,xr,cy);
+    c.font=(big?"700 22px ":"700 21px ")+F; c.fillStyle=(big?BRAND:INK);
+    c.fillText(fmt(val),xr-lw-10,cy);
+  }
+  function card(top,title,carryLabel,carryVal,v,fill){
+    c.fillStyle=fill||"#fff"; rr(c,M,top,CW,cardH,16); c.fill();
+    c.save(); rr(c,M,top,CW,46,16); c.clip(); c.fillStyle=SOFT; c.fillRect(M,top,CW,46); c.restore();
+    c.textAlign="right"; c.font="700 21px "+F; c.fillStyle=BRAND;
+    c.fillText(title,M+CW-16,top+24);
+    var cl=carryLabel, cvl=carryVal;
+    c.font="400 16px "+F; var lw=c.measureText(cl).width;
+    c.font="700 20px "+F; var vw=c.measureText(fmt(cvl)).width;
+    var xa=M+16+lw+8+vw;
+    c.textAlign="right"; c.font="400 16px "+F; c.fillStyle="#5A6B78";
+    c.fillText(cl,xa,top+24);
+    c.font="700 20px "+F; c.fillStyle=INK;
+    c.fillText(fmt(cvl),xa-lw-8,top+24);
+    var cw=CW/2;
+    pair(M+CW-18,top+72,v[0][0],v[0][1]);
+    pair(M+CW/2-18,top+72,v[1][0],v[1][1]);
+    pair(M+CW-18,top+106,v[2][0],v[2][1]);
+    pair(M+CW/2-18,top+106,v[3][0],v[3][1]);
+    c.strokeStyle=LINE2; c.lineWidth=1.4; rr(c,M+0.7,top+0.7,CW-1.4,cardH-1.4,16); c.stroke();
+  }
+  var y=M+topH+gap, tS=0,tR=0,tE=0,tD=0,lastCarry=0;
   for(var k=0;k<list.length;k++){
     var r=list[k], cl=calc(r);
-    tS+=cl.sales; tR+=num(r.refund); tE+=num(r.expense); lastCarry=cl.carry;
-    c.fillStyle=(k%2)?"#fff":"#FDF8FA"; c.fillRect(M,y,CW,rowH);
-    c.fillStyle=INK; c.font="400 21px "+F;
-    var vals=[dmy(r.date)+"  "+wd(r.date),fmt(cl.sales),fmt(r.refund),fmt(r.expense),fmt(cl.carry)];
-    for(i=0;i<vals.length;i++){ c.font=(i===4?"700 ":"400 ")+"21px "+F; c.fillStyle=(i===4?BRAND:INK); c.fillText(vals[i],xs[i]+cols[i]/2,y+rowH/2); }
-    y+=rowH;
+    tS+=cl.sales; tR+=num(r.refund); tE+=num(r.expense); tD+=num(r.deposit); lastCarry=cl.carry;
+    card(y,dmy(r.date)+"  "+wd(r.date),"رصيد مرحل",cl.carry,
+      [["اجمالي مبيعات",cl.sales],["مردود",num(r.refund)],["مصروفات",num(r.expense)],["رصيد تم توريده",num(r.deposit)]]);
+    y+=cardH+gap;
   }
-  c.fillStyle=SOFT; c.fillRect(M,y,CW,rowH);
-  c.fillStyle=BRAND; c.font="700 22px "+F;
-  var tot=["إجمالي الشهر",fmt(tS),fmt(tR),fmt(tE),fmt(lastCarry)];
-  for(i=0;i<tot.length;i++) c.fillText(tot[i],xs[i]+cols[i]/2,y+rowH/2);
-  y+=rowH;
+  card(y,"إجمالي الشهر "+mLabel(),"رصيد مرحل آخر الشهر",lastCarry,
+    [["اجمالي مبيعات",tS],["مردود",tR],["مصروفات",tE],["رصيد تم توريده",tD]],SOFT);
+  y+=cardH+gap;
   c.fillStyle=BRAND; c.font="700 22px "+F; c.textAlign="center";
-  c.fillText(MANAGER,W/2,y+footH/2);
-  c.strokeStyle="#E2D5DA"; c.lineWidth=1.5; c.beginPath(); c.moveTo(M,y); c.lineTo(M+CW,y); c.stroke();
-  c.strokeStyle=GRID; c.lineWidth=1.4;
-  for(i=0;i<list.length+3;i++){ var yy=M+topH+headH+i*rowH; if(yy>y) break; c.beginPath(); c.moveTo(M,yy); c.lineTo(M+CW,yy); c.stroke(); }
-  for(i=1;i<xs.length;i++){ c.beginPath(); c.moveTo(xs[i],M+topH); c.lineTo(xs[i],y); c.stroke(); }
-  c.strokeStyle="#E2D5DA"; c.lineWidth=1.5; rr(c,M+0.75,M+0.75,CW-1.5,H-2*M-1.5,18); c.stroke();
+  c.fillText(MANAGER,W/2,y+footH/2-6);
   return cv;
 }
 function monthText(list){
-  var tS=0,tR=0,tE=0,lastCarry=0,L=[];
+  var tS=0,tR=0,tE=0,tD=0,lastCarry=0,L=[];
   L.push("تقرير المبيعات الشهري — "+mLabel());
   L.push(BRANCH); L.push("");
-  list.forEach(function(r){ var c=calc(r); tS+=c.sales; tR+=num(r.refund); tE+=num(r.expense); lastCarry=c.carry;
-    L.push(dmy(r.date)+" · مبيعات "+fmt(c.sales)+" · مرحل "+fmt(c.carry)); });
+  list.forEach(function(r){ var c=calc(r); tS+=c.sales; tR+=num(r.refund); tE+=num(r.expense); tD+=num(r.deposit); lastCarry=c.carry;
+    L.push(dmy(r.date)+" · مبيعات "+fmt(c.sales)+" · مردود "+fmt(r.refund)+" · مصروفات "+fmt(r.expense)+" · توريد "+fmt(r.deposit)+" · مرحل "+fmt(c.carry)); });
   L.push("");
-  L.push("إجمالي الشهر: مبيعات "+fmt(tS)+" · مردود "+fmt(tR)+" · مصروفات "+fmt(tE));
+  L.push("إجمالي الشهر: مبيعات "+fmt(tS)+" · مردود "+fmt(tR)+" · مصروفات "+fmt(tE)+" · توريد "+fmt(tD));
   L.push("رصيد مرحل آخر الشهر: "+fmt(lastCarry));
   L.push(""); L.push(MANAGER);
   return L.join("\n");
