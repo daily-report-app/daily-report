@@ -276,6 +276,17 @@ main{padding:14px 14px 190px;background:var(--bg)}
 .dlrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#7A6B6E;padding:5px 0}
 .dlrow b{color:#271614;font-variant-numeric:tabular-nums}
 .btn.danger{background:#271614;border-color:#271614;color:#fff}
+
+/* ===== viewer list row: date line, then three figures ===== */
+.rov .lrow{display:block;padding:11px 4px;text-align:right}
+.rov .lrow .ltop{display:flex;align-items:center;gap:8px}
+.rov .lrow .ltop .ld{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
+.rov .lrow .ltop .ld b{font-size:15px;color:#271614}
+.rov .lrow .ltop .ld i{font-size:12px;color:#7A6B6E;font-style:normal}
+.rov .lrow .lfigs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:7px}
+.rov .lrow .lfigs .ln{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.rov .lrow .lfigs .ln i{font-size:11px;color:#7A6B6E;font-style:normal;white-space:nowrap}
+.rov .lrow .lfigs .ln b{font-size:15px;color:#EE438B;font-variant-numeric:tabular-nums;margin-top:2px}
 </style>
 </head>
 <body>
@@ -1366,10 +1377,12 @@ function showList(recs){
   sorted.forEach(function(r,i){
     var c=calc(r);
     html+='<button class="lrow" type="button" data-i="'+i+'">'+
-      '<span class="ld"><b>'+dmy(r.date)+'</b><i>'+wd(r.date)+'</i></span>'+
-      '<span class="ln"><b>'+fmt(c.sales)+'</b><i>مبيعات</i></span>'+
-      '<span class="ln"><b>'+fmt(c.carry)+'</b><i>مرحل</i></span>'+
-      '<span class="lc">›</span></button>';
+      '<span class="ltop"><span class="ld"><b>'+dmy(r.date)+'</b><i>'+wd(r.date)+'</i></span><span class="lc">›</span></span>'+
+      '<span class="lfigs">'+
+        '<span class="ln"><i>مبيعات</i><b>'+fmt(c.sales)+'</b></span>'+
+        '<span class="ln"><i>تم توريده</i><b>'+fmt(num(r.deposit))+'</b></span>'+
+        '<span class="ln"><i>مرحل</i><b>'+fmt(c.carry)+'</b></span>'+
+      '</span></button>';
   });
   html+='</div>';
   host.innerHTML=html;
