@@ -1984,6 +1984,7 @@ function mgGate(host,msg){
   try{ $("mgIn").focus(); }catch(e){}
 }
 function managementMode(){
+  applyTheme(null);
   MG_ACTIVE=true;
   var host=$("roView");
   document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
@@ -2987,6 +2988,7 @@ function gateCheck(){
   },function(){ gateHide(); });
 }
 function boot(){
+  applyTheme(null);
   if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; if(brKey(ek)) branchMode(ek); else { applyTheme("women"); entryMode(ek); } return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
