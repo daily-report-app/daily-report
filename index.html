@@ -3175,6 +3175,10 @@ function prettyPath(){
   return "";
 }
 var LINK_KEY="";
+/* the address bar keeps the kind of link: /b/, /g/, /o/, /m/ */
+function setPath(p){
+  try{ if(!p) return; if(String(location.pathname||"")===p) return; history.replaceState(null,"",p); }catch(e){}
+}
 function setPretty(){
   try{
     var p=prettyPath(); if(!p) return;
@@ -3266,13 +3270,13 @@ function bmMode(key){
 function boot(){
   applyTheme(null);
   if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; LINK_KEY=ek;
-    if(brKey(ek)){ branchMode(ek); return; }
-    if(mgKey(ek)){ adminLinkMode(ek); return; }
-    if(/^ent_[0-9a-f]{16,}$/i.test(ek)){ legacyEntry(ek); return; }
+    if(brKey(ek)){ setPath("/b/"+encodeURIComponent(ek)); branchMode(ek); return; }
+    if(mgKey(ek)){ setPath("/g/"+encodeURIComponent(ek)); adminLinkMode(ek); return; }
+    if(/^ent_[0-9a-f]{16,}$/i.test(ek)){ setPath("/o/"+encodeURIComponent(ek)); legacyEntry(ek); return; }
     unknownLink(); return; }
   if(/^#bm=/i.test(location.hash||"")){
     var bk=decodeURIComponent(String(location.hash||"").replace(/^#bm=/i,"")).trim();
-    if(bk){ bmMode(bk); return; }
+    if(bk){ setPath("/m/"+encodeURIComponent(bk)); bmMode(bk); return; }
     unknownLink(); return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
