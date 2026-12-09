@@ -3267,6 +3267,29 @@ function bmMode(key){
   },function(){ unknownLink(); });
 }
 
+
+/* ===== his own dashboard: /d/<key>, the same device password it had, nothing else ===== */
+var OWNER_DASH=null;
+function oRpc(fn,body){
+  return fetch(SB.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbHdr({"Content-Type":"application/json"}),
+    body:JSON.stringify(body||{})}).then(function(r){
+      return r.text().then(function(t){
+        if(r.ok){ try{ return JSON.parse(t); }catch(e){ return null; } }
+        throw new Error("x"+r.status);
+      });
+    });
+}
+function ownerMode(key){
+  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+  var host=$("roView"); host.hidden=true;
+  oRpc("o_ok",{p_key:key}).then(function(ok){
+    if(ok!==true){ unknownLink(); return; }
+    OWNER_DASH=key;
+    setPath("/d/"+encodeURIComponent(key));
+    ownerDash();
+  },function(){ unknownLink(); });
+}
+
 function boot(){
   applyTheme(null);
   if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; LINK_KEY=ek;
@@ -3278,6 +3301,10 @@ function boot(){
     var bk=decodeURIComponent(String(location.hash||"").replace(/^#bm=/i,"")).trim();
     if(bk){ setPath("/m/"+encodeURIComponent(bk)); bmMode(bk); return; }
     unknownLink(); return; }
+  if(/^#d=/i.test(location.hash||"")){
+    var dk=decodeURIComponent(String(location.hash||"").replace(/^#d=/i,"")).trim();
+    if(dk){ setPath("/d/"+encodeURIComponent(dk)); ownerMode(dk); return; }
+    unknownLink(); return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
   if(/^#(l|v)=/.test(location.hash||"")){
@@ -3285,7 +3312,10 @@ function boot(){
     return;
   }
   unknownLink(); return;
-  /* eslint-disable no-unreachable */
+}
+
+/* the owner dashboard: same screen the bare root used to open, now behind its own key */
+function ownerDash(){
   var lg=$("lockGate"); if(lg) lg.hidden=false;
   gateCheck();
   loadDB();
@@ -3319,6 +3349,7 @@ function boot(){
     }).then(function(){ return flushPhotos(); },function(){ return flushPhotos(); }).catch(function(){});
   },1200);
 }
+
 var booted=false;
 function bootOnce(){ if(booted) return; booted=true; try{ boot(); }catch(e){} }
 if(document.fonts && document.fonts.load){
