@@ -1277,7 +1277,7 @@ function setDate(iso,keepValues){
   resolvePrev(iso);
   $("editBanner").hidden=!st.editing;
   $("lockModal").hidden=true; pending=null;
-  if(rec && needsAuth(rec)){
+  if(rec && needsAuth(rec) && !DASH_VIEW){
     lockForm(true);
     askAuth(rec,"edit",function(){ UNLOCKED[iso]=1; lastFreeISO=iso; lockForm(false); toast("اتفتح اليوم ✓"); }, function(){
       lockForm(false);
@@ -3293,7 +3293,7 @@ function bmMode(key){
 
 
 /* ===== his own dashboard: /d/<key>, the same device password it had, nothing else ===== */
-var OWNER_DASH=null;
+var OWNER_DASH=null, DASH_VIEW=false;
 function oRpc(fn,body){
   return fetch(SB.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbHdr({"Content-Type":"application/json"}),
     body:JSON.stringify(body||{})}).then(function(r){
@@ -3340,13 +3340,14 @@ function boot(){
 
 /* the owner dashboard: same screen the bare root used to open, now behind its own key */
 function ownerDash(){
+  DASH_VIEW=true;
   var lg=$("lockGate"); if(lg) lg.hidden=false;
   gateCheck();
   loadDB();
   try{ recomputeChain(); }catch(e){}
-  var d=mem.draft;
-  if(d && d.date){ setDate(d.date); if(!recFor(d.date) && d.v) writeForm(d.v); try{ resolvePrev(d.date); }catch(e){} update(); }
-  else setDate(openISO());
+  /* the dashboard opens on today and never evaluates a day's edit lock or a draft:
+     the guard belongs to the entry link, not to settings, month and history */
+  setDate(openISO());
   if(curTab==="entry"){ $("actionbar").style.display=""; }
   renderPhotos();
   try{ showPendingRec(); }catch(e){}
