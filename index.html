@@ -2104,6 +2104,34 @@ $("btnSaveNames").onclick=function(){
 };
 /* ===== مسؤول الفرع: لينك بيسجل يوم النهارده بس، ومفيش أي شاشة تانية ===== */
 var ENTRY=null;
+/* ===== per-branch links: the key decides the branch. the page only displays it. ===== */
+var BRANCH_MODE=null;                     /* {branch_id,name} when the link is a per-branch key */
+function brKey(k){ return /^br_/i.test(String(k||"")); }
+function entFn(name){ return BRANCH_MODE?name.replace(/^entry_/,"b_"):name; }
+function brWhoami(k){
+  return fetch(SB.url+"/rest/v1/rpc/b_whoami",{method:"POST",
+    headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
+    body:JSON.stringify({p_key:k})})
+    .then(function(r){ return r.text().then(function(t){
+      if(!r.ok) throw new Error("who"+r.status);
+      var o=null; try{ o=JSON.parse(t); }catch(e){}
+      if(!o||!o.branch_id) throw new Error("who");
+      return o;
+    }); });
+}
+function branchMode(key){
+  brWhoami(key).then(function(b){
+    BRANCH_MODE={branch_id:String(b.branch_id),name:String(b.name||"")};
+    if(b.name) BRANCH=String(b.name).slice(0,60);
+    MANAGER="مسؤول الفرع";                 /* the branch's own manager, not the owner */
+    try{ $("branchSub").textContent=BRANCH; }catch(e){}
+    entryMode(key);
+  },function(){
+    BRANCH_MODE=null;
+    entryMode(key,true);
+    toastStay("اللينك ده مش معروف — اطلب لينك فرعك من صاحب المحل",9000);
+  });
+}
 function entryKeyFromHash(){ var m=/^#e=(.+)$/.exec(location.hash||""); return m?decodeURIComponent(m[1]):null; }
 function sbFetchEntryKey(){
   var k=sbKey();
@@ -2121,7 +2149,7 @@ function entryLink(k){
 function entryPushDay(d,retried){
   var body={p_key:ENTRY.key,p_date:entryTodayISO(),p_payload:{branch:BRANCH,prev:d.prev,cash:d.cash,visa:d.visa,insta:d.insta,vodafone:d.vodafone,
     sanad:d.sanad,refund:d.refund,expense:d.expense,deposit:d.deposit,notes:d.notes}};
-  return fetch(SB.url+"/rest/v1/rpc/entry_upsert_day_at",{method:"POST",
+  return fetch(SB.url+"/rest/v1/rpc/"+entFn("entry_upsert_day_at"),{method:"POST",
     headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify(body)})
     .then(function(r){ return r.text().then(function(t){
       if(!r.ok){
@@ -2137,7 +2165,7 @@ function entryPushDay(d,retried){
 }
 /* only yesterday's carry comes back from the server, nothing else */
 function entryPrevCarry(){
-  return fetch(SB.url+"/rest/v1/rpc/entry_prev_carry_at",{method:"POST",
+  return fetch(SB.url+"/rest/v1/rpc/"+entFn("entry_prev_carry_at"),{method:"POST",
     headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify({p_key:(ENTRY&&ENTRY.key)||"",p_date:entryTodayISO()})})
     .then(function(r){ return r.ok?r.json():null; })
     .then(function(o){
@@ -2167,8 +2195,11 @@ function entryLoadToday(){
     });
   };
   pending("بيحسب رصيد سابق…");
-  return fetch(SB.url+"/rest/v1/days?select=*&date=eq."+d,{headers:sbHdr()})
-    .then(function(r){ if(!r.ok) throw new Error("d"+r.status); return r.json(); })
+  var loadDay=BRANCH_MODE
+    ? entRpc("b_day_at",{p_key:ENTRY.key,p_date:d}).then(function(o){ return (o&&o.found)?[o]:[]; })
+    : fetch(SB.url+"/rest/v1/days?select=*&date=eq."+d,{headers:sbHdr()})
+        .then(function(r){ if(!r.ok) throw new Error("d"+r.status); return r.json(); });
+  return loadDay
     .then(function(rows){
       mem.records=[]; if(rows&&rows.length) mem.records.push(cloudRec(rows[0]));
       saveDB(); setDate(d); renderHistory();
@@ -2182,7 +2213,7 @@ function entryLoadToday(){
     });
 }
 function entryTodayISO(){ return (ENTRY&&ENTRY.date)?ENTRY.date:openISO(); }
-function entryMode(key){
+function entryMode(key,dead){
   ENTRY={key:key||"",date:openISO()};
   ["btnSettings","btnSync","tabHistory","tabAttach","photoCard","btnMonth","btnAllLink","btnNewDay","btnLink"].forEach(function(id){
     var e=$(id); if(e) e.style.display="none";
@@ -2205,6 +2236,12 @@ function entryMode(key){
     toastStay("اللينك ناقص — اطلب لينك مسؤول الفرع من صاحب المحل",8000);
     return;
   }
+  if(dead){
+    var bd=$("btnSave"); if(bd){ bd.disabled=true; bd.textContent="اللينك مش معروف"; }
+    try{ $("branchSub").textContent="لينك غير معروف"; }catch(e){}
+    document.title="لينك غير معروف";
+    return;
+  }
   entryLoadToday();
   entPhotoSetup();
   entRender();
@@ -2217,7 +2254,7 @@ function entHdr(extra){
   return h;
 }
 function entRpc(fn,body){
-  return fetch(SB.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:entHdr({"Content-Type":"application/json"}),body:JSON.stringify(body||{})})
+  return fetch(SB.url+"/rest/v1/rpc/"+entFn(fn),{method:"POST",headers:entHdr({"Content-Type":"application/json"}),body:JSON.stringify(body||{})})
     .then(function(r){ return r.text().then(function(t){
       if(!r.ok) throw new Error("rpc"+r.status+":"+String(t).slice(0,80));
       try{ return JSON.parse(t); }catch(e){ return null; }
@@ -2272,7 +2309,7 @@ function entAddFiles(files){
   list.forEach(function(f){
     chain=chain.then(function(){
       return shrinkPhoto(f,1280,0.72).then(function(sh){
-        var pth=today+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
+        var pth=(BRANCH_MODE?("b/"+BRANCH_MODE.branch_id+"/"+today):today)+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
         return fetch(SB.url+"/storage/v1/object/photos/"+pth,{method:"POST",headers:entHdr({"Content-Type":"image/jpeg"}),body:sh.blob})
           .then(function(r){ if(!r.ok) throw new Error("up"+r.status);
             return entRpc("entry_add_photo_at",{p_path:pth,p_name:String(f.name||"").slice(0,60),p_ts:Date.now(),p_date:today}); })
@@ -2873,7 +2910,7 @@ function gateCheck(){
   },function(){ gateHide(); });
 }
 function boot(){
-  if(/^#e(=|$)/i.test(location.hash||"")){ entryMode(entryKeyFromHash()||""); return; }
+  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; if(brKey(ek)) branchMode(ek); else entryMode(ek); return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
   if(/^#(l|v)=/.test(location.hash||"")){
