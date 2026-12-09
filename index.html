@@ -383,6 +383,23 @@ html.theme-men .appbar::before,html.theme-men .appbar::after{background:rgba(255
 html.theme-men .lockup b{color:#F2F2F2}
 html.theme-men .lockup i{display:none}
 html.theme-men #branchSub{color:#CFCFCF}
+
+/* ===== branch management link (/m/): the same theme as the branch's entry screen ===== */
+html.theme-men #roView .card2{background:#fff;border-color:#DADADA;color:#141414}
+html.theme-men #roView .card2 h2{color:#141414}
+html.theme-men #roView .card2 h2::before{background:#141414}
+html.theme-men #roView .tin{background:#fff;border-color:#D5D5D5;color:#141414}
+html.theme-men #roView .tin::placeholder{color:#9A9A9A}
+html.theme-men #roView .tip{color:#3A3A3A}
+html.theme-men #roView .btn{background:#141414;color:#fff;border-color:#141414}
+html.theme-men #roView .btn.ghost{background:#fff;color:#141414;border-color:#D5D5D5}
+html.theme-men #roView .ro{background:#EDEDED;color:#141414}
+html.theme-men #roView .lrow{border-bottom-color:#E8E8E8;color:#141414}
+html.theme-men #roView .lrow .ltop .lc{color:#141414}
+html.theme-men #roView .ropempty{color:#3A3A3A}
+html.theme-men #roView .roph button{color:#141414}
+html.theme-men #roView .roph{background:#EDEDED;color:#141414}
+html.theme-men #roView .robtns .btn{background:#141414;color:#fff;border-color:#141414}
 </style>
 </head>
 <body>
@@ -1399,7 +1416,7 @@ if($("f_notes")) $("f_notes").addEventListener("input",function(){ queueDraft();
 /* ================= REPORT IMAGE ================= */
 var F="AppArabic", BRAND="#271614", ACCENT="#EE438B", SOFT="#FCE9F1", INK="#271614", GRID="#E7DFE1", LINE2="#EFE7E9";
 /* a men's branch never produces a pink report: same sheet, grey palette */
-function menReport(){ return !!(ADMIN || (BRANCH_MODE && BRANCH_MODE.theme==="men")); }
+function menReport(){ return !!(ADMIN || (BM && BM.theme==="men") || (BRANCH_MODE && BRANCH_MODE.theme==="men")); }
 function reportPal(){ return menReport()
   ? {brand:"#141414", accent:"#141414", soft:"#EDEDED", ink:"#141414", grid:"#DADADA",
      line2:"#E8E8E8", notes:"#3A3A3A", edge:"#D5D5D5"}
@@ -3260,8 +3277,15 @@ function bmMode(key){
   document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
   host.hidden=false; document.title="تقرير الفرع";
   host.innerHTML='<div class="band"><h1>تقرير المبيعات وحركة الصندوق</h1><p>بجيب الفرع…</p></div>';
-  bmInfo(key).then(function(info){
-    BM.key=key; BM.name=(info&&info.name)||""; BM.branch=(info&&info.branch_id)||"";
+  Promise.all([
+    bmInfo(key).catch(function(){ return null; }),
+    brWhoami(key).catch(function(){ return null; })
+  ]).then(function(r){
+    var info=r[0]||{}, who=r[1]||{};
+    BM.key=key; BM.name=info.name||who.name||""; BM.branch=info.branch_id||who.branch_id||"";
+    BM.theme=who.theme||"women";
+    if(!BM.name && !BM.branch){ unknownLink(); return; }
+    applyTheme(BM.theme);
     setPretty();
     bmGate(host);
   },function(){ unknownLink(); });
