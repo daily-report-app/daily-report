@@ -2207,15 +2207,14 @@ function branchMode(key){
   brWhoami(key).then(function(b){
     BRANCH_MODE={branch_id:String(b.branch_id),name:String(b.name||""),theme:String(b.theme||"women")};
     applyTheme(BRANCH_MODE.theme);
+    setPretty();
     if(b.name) BRANCH=String(b.name).slice(0,60);
     MANAGER="مسؤول الفرع";                 /* the branch's own manager, not the owner */
     try{ $("branchSub").textContent=BRANCH; }catch(e){}
     entryMode(key);
   },function(){
     BRANCH_MODE=null;
-    applyTheme("women");
-    entryMode(key,true);
-    toastStay("اللينك ده مش معروف — اطلب لينك فرعك من صاحب المحل",9000);
+    unknownLink();
   });
 }
 function entryKeyFromHash(){ var m=/^#e=(.+)$/.exec(location.hash||""); return m?decodeURIComponent(m[1]):null; }
@@ -3044,6 +3043,7 @@ function adminLinkMode(key){
   document.querySelectorAll(".app,#actionbar").forEach(function(el){ el.style.display="none"; });
   var host=$("roView"); host.hidden=false; document.title="لينك شامل الإدارة";
   host.innerHTML=ADMIN_CSS+adminBand()+'<div class="card2"><div class="ro">بجيب الفروع من السيرفر…</div></div>';
+  setPretty();
   adminLoad();
 }
 function adminLoad(){
@@ -3154,15 +3154,56 @@ function adminPhotos(o){
   });
 }
 
+/* ================= no link, no app: the root and every unknown key open nothing ================= */
+function unknownLink(){
+  ADMIN=null; BRANCH_MODE=null; ENTRY=null;
+  applyTheme("men");
+  document.querySelectorAll(".app,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+  var host=$("roView"); host.hidden=false; document.title="لينك غير معروف";
+  host.innerHTML='<div class="band"><h1>لينك غير معروف</h1><p>مفيش حاجة هنا</p></div>'+
+    '<div class="card2"><div class="ro">اللينك ده مش لينك فرع ولا لينك إدارة.</div>'+
+    '<p class="stamp">اطلب لينك فرعك من صاحب المحل. الصفحة دي مش بتفتح أي تقرير ولا أي بيانات ولا فيها حاجة تتكتب.</p></div>';
+  window.scrollTo(0,0);
+}
+/* the address bar carries the kind of link: /b/<branch>, /g/<key>, /o/<key> */
+function prettyPath(){
+  if(ADMIN && ADMIN.key) return "/g/"+encodeURIComponent(ADMIN.key);
+  if(BRANCH_MODE && ENTRY && ENTRY.key) return "/b/"+encodeURIComponent(ENTRY.key);
+  if(ENTRY && ENTRY.key) return "/o/"+encodeURIComponent(ENTRY.key);
+  return "";
+}
+function setPretty(){
+  try{
+    var p=prettyPath(); if(!p) return;
+    if(String(location.pathname||"").indexOf(p)===0) return;
+    history.replaceState(null,"",p);
+  }catch(e){}
+}
+/* an old entry link still works, but only if the server knows the key */
+function legacyEntry(k){
+  applyTheme("women");
+  fetch(SB.url+"/rest/v1/rpc/entry_prev_carry_at",{method:"POST",headers:sbHdr({"Content-Type":"application/json"}),
+    body:JSON.stringify({p_key:k,p_date:openISO()})}).then(function(r){
+      if(r.ok){ entryMode(k); setPretty(); return; }
+      unknownLink();
+    },function(){ unknownLink(); });
+}
+
 function boot(){
   applyTheme(null);
-  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; if(brKey(ek)) branchMode(ek); else if(mgKey(ek)) adminLinkMode(ek); else { applyTheme("women"); entryMode(ek); } return; }
+  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||"";
+    if(brKey(ek)){ branchMode(ek); return; }
+    if(mgKey(ek)){ adminLinkMode(ek); return; }
+    if(/^ent_[0-9a-f]{16,}$/i.test(ek)){ legacyEntry(ek); return; }
+    unknownLink(); return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
   if(/^#(l|v)=/.test(location.hash||"")){
     try{ location.replace(location.origin+"/#m"); }catch(e){ location.hash="#m"; }
     return;
   }
+  unknownLink(); return;
+  /* eslint-disable no-unreachable */
   var lg=$("lockGate"); if(lg) lg.hidden=false;
   gateCheck();
   loadDB();
