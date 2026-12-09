@@ -3169,10 +3169,12 @@ function unknownLink(){
 function prettyPath(){
   if(BM.key) return "/m/"+encodeURIComponent(BM.key);
   if(ADMIN && ADMIN.key) return "/g/"+encodeURIComponent(ADMIN.key);
+  if(BRANCH_MODE && LINK_KEY) return "/b/"+encodeURIComponent(LINK_KEY);
   if(BRANCH_MODE && ENTRY && ENTRY.key) return "/b/"+encodeURIComponent(ENTRY.key);
   if(ENTRY && ENTRY.key) return "/o/"+encodeURIComponent(ENTRY.key);
   return "";
 }
+var LINK_KEY="";
 function setPretty(){
   try{
     var p=prettyPath(); if(!p) return;
@@ -3263,7 +3265,7 @@ function bmMode(key){
 
 function boot(){
   applyTheme(null);
-  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||"";
+  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; LINK_KEY=ek;
     if(brKey(ek)){ branchMode(ek); return; }
     if(mgKey(ek)){ adminLinkMode(ek); return; }
     if(/^ent_[0-9a-f]{16,}$/i.test(ek)){ legacyEntry(ek); return; }
