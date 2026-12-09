@@ -3061,7 +3061,15 @@ function adminLinkMode(key){
   var host=$("roView"); host.hidden=false; document.title="لينك شامل الإدارة";
   host.innerHTML=ADMIN_CSS+adminBand()+'<div class="card2"><div class="ro">بجيب الفروع من السيرفر…</div></div>';
   setPretty();
-  adminLoad();
+  adminOpenDay();
+}
+/* the admin link opens on the last day that has something filed, not on an
+   empty today. the server answers (g_open_day) so a fresh phone with nothing
+   stored lands on real data; if it cannot answer, today is the fallback. */
+function adminOpenDay(){
+  adminRpc("g_open_day",{p_key:ADMIN.key,p_today:todayISO()}).then(function(d){
+    if(typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)) ADMIN.date=d;
+  },function(){}).then(adminLoad);
 }
 function adminLoad(){
   var host=$("roView");
