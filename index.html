@@ -1399,7 +1399,7 @@ if($("f_notes")) $("f_notes").addEventListener("input",function(){ queueDraft();
 /* ================= REPORT IMAGE ================= */
 var F="AppArabic", BRAND="#271614", ACCENT="#EE438B", SOFT="#FCE9F1", INK="#271614", GRID="#E7DFE1", LINE2="#EFE7E9";
 /* a men's branch never produces a pink report: same sheet, grey palette */
-function menReport(){ return !!(BRANCH_MODE && BRANCH_MODE.theme==="men"); }
+function menReport(){ return !!(ADMIN || (BRANCH_MODE && BRANCH_MODE.theme==="men")); }
 function reportPal(){ return menReport()
   ? {brand:"#141414", accent:"#141414", soft:"#EDEDED", ink:"#141414", grid:"#DADADA",
      line2:"#E8E8E8", notes:"#3A3A3A", edge:"#D5D5D5"}
@@ -2995,9 +2995,168 @@ function gateCheck(){
     try{ if(inp) inp.focus(); }catch(e){}
   },function(){ gateHide(); });
 }
+/* ================= لينك شامل الإدارة: separate key, every branch, view only ================= */
+var ADMIN=null;
+function mgKey(k){ return /^mg_/i.test(String(k||"")); }
+function adminEsc(t){ return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function adminRpc(name,args){
+  return fetch(SB.url+"/rest/v1/rpc/"+name,{method:"POST",
+    headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
+    body:JSON.stringify(args)}).then(function(r){
+      return r.text().then(function(t){
+        if(!r.ok) throw new Error("admin"+r.status);
+        var o=null; try{ o=JSON.parse(t); }catch(e){}
+        return o;
+      });
+    });
+}
+function adminTime(ts){
+  var n=Number(ts)||0; if(!n) return "";
+  var d=new Date(n), h=d.getHours(), ap=h<12?"ص":"م", h12=h%12; if(h12===0) h12=12;
+  return h12+":"+("0"+d.getMinutes()).slice(-2)+" "+ap;
+}
+function adminRec(b){
+  return {date:ADMIN.date,prev:num(b.prev),cash:num(b.cash),visa:num(b.visa),insta:num(b.insta),
+          vodafone:num(b.vodafone),sanad:num(b.sanad),refund:num(b.refund),expense:num(b.expense),
+          deposit:num(b.deposit),notes:String(b.notes||"")};
+}
+var ADMIN_CSS='<style>'+
+  '#roView .dbar{display:flex;align-items:center;justify-content:space-between;gap:10px}'+
+  '#roView .dnav{width:40px;height:40px;border-radius:11px;border:1.5px solid #DDD;background:#fff;color:#141414;font-size:19px;line-height:1}'+
+  '#roView .dmid{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:#141414;font-variant-numeric:tabular-nums}'+
+  '#roView .dmid .wd{background:#EDEDED;color:#141414;border-radius:9px;padding:5px 10px;font-size:12.5px}'+
+  '#roView .rochip{display:inline-flex;align-items:center;gap:6px;border:1.5px solid #141414;color:#141414;border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;line-height:1.4}'+
+  '#roView .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}'+
+  '#roView .sum .ln{display:flex;flex-direction:column;align-items:flex-start;min-width:0}'+
+  '#roView .sum .ln i{font-size:11px;color:#6E6E6E;font-style:normal}'+
+  '#roView .sum .ln b{font-size:16.5px;color:#141414;font-variant-numeric:tabular-nums;margin-top:2px}'+
+  '#roView .bstat{font-size:10.5px;font-weight:700;border-radius:999px;padding:5px 11px;line-height:1.3;flex:0 0 auto}'+
+  '#roView .bstat.ok{background:#E8E8E8;color:#141414}'+
+  '#roView .bstat.no{background:#F4F4F4;color:#8A8A8A}'+
+  '#roView .lrow .lc{color:#B0B0B0}'+
+  '#roView .dim{color:#C0C0C0 !important}'+
+  '#roView .lrow{display:block;width:100%;border:0;background:none;padding:10px 4px;border-bottom:1px solid #EFEFEF;text-align:right;font:inherit;cursor:pointer}'+
+  '</style>';
+function adminBand(){ return '<div class="band"><h1>لينك شامل الإدارة</h1><p>كل الفروع · عرض فقط</p></div>'; }
+function adminLinkMode(key){
+  ADMIN={key:String(key||""),date:openISO(),rows:[]};
+  applyTheme("men");
+  document.querySelectorAll(".app,#actionbar").forEach(function(el){ el.style.display="none"; });
+  var host=$("roView"); host.hidden=false; document.title="لينك شامل الإدارة";
+  host.innerHTML=ADMIN_CSS+adminBand()+'<div class="card2"><div class="ro">بجيب الفروع من السيرفر…</div></div>';
+  adminLoad();
+}
+function adminLoad(){
+  var host=$("roView");
+  adminRpc("g_branches",{p_key:ADMIN.key,p_date:ADMIN.date}).then(function(o){
+    if(!o||!o.branches) throw new Error("bad");
+    ADMIN.rows=o.branches; adminPaint();
+  },function(){
+    host.innerHTML=ADMIN_CSS+adminBand()+'<div class="bad"><b>مش قادر أجيب الفروع دلوقتي</b><p>افتح اللينك تاني بعد شوية.</p></div>';
+  });
+}
+function adminShift(delta){
+  var d=parseISO(ADMIN.date); d.setDate(d.getDate()+delta); ADMIN.date=isoOf(d); adminLoad();
+}
+function adminPaint(){
+  var host=$("roView"), rows=ADMIN.rows||[];
+  var tot={sales:0,cash:0,deposit:0,carry:0,filed:0};
+  rows.forEach(function(b){
+    if(!b.found) return;
+    var r=adminRec(b), c=calc(r);
+    tot.filed++; tot.sales+=c.sales; tot.cash+=num(r.cash); tot.deposit+=num(r.deposit); tot.carry+=c.carry;
+  });
+  var html=ADMIN_CSS+adminBand();
+  html+='<div class="card2"><div class="dbar">'+
+    '<button class="dnav" id="adPrev" type="button">‹</button>'+
+    '<div class="dmid"><span>'+dmy(ADMIN.date)+'</span><span class="wd">'+wd(ADMIN.date)+'</span></div>'+
+    '<button class="dnav" id="adNext" type="button">›</button></div>'+
+    '<div style="margin-top:10px"><span class="rochip">عرض فقط — مفيش تعديل ولا حفظ</span></div></div>';
+  html+='<div class="card2"><div class="ro">إجمالي اليوم — كل الفروع</div><div class="sum">'+
+    '<span class="ln"><i>مبيعات</i><b>'+fmt(tot.sales)+'</b></span>'+
+    '<span class="ln"><i>مبيع كاش</i><b>'+fmt(tot.cash)+'</b></span>'+
+    '<span class="ln"><i>مرحل</i><b>'+fmt(tot.carry)+'</b></span></div>'+
+    '<p class="stamp">'+rows.length+' فرع · '+tot.filed+' محفوظ · '+(rows.length-tot.filed)+' لسه · تم توريده '+fmt(tot.deposit)+'</p></div>';
+  html+='<div class="card2"><div class="ro">الفروع — يوم '+dmy(ADMIN.date)+'</div>';
+  rows.forEach(function(b,i){
+    var r=adminRec(b), c=calc(r);
+    var figs=b.found
+      ? '<span class="lfigs"><span class="ln"><i>مبيعات</i><b>'+fmt(c.sales)+'</b></span>'+
+        '<span class="ln"><i>مبيع كاش</i><b>'+fmt(r.cash)+'</b></span>'+
+        '<span class="ln"><i>مرحل</i><b>'+fmt(c.carry)+'</b></span></span>'
+      : '<span class="lfigs"><span class="ln"><i>مبيعات</i><b class="dim">—</b></span>'+
+        '<span class="ln"><i>مبيع كاش</i><b class="dim">—</b></span>'+
+        '<span class="ln"><i>مرحل</i><b class="dim">—</b></span></span>';
+    html+='<button class="lrow" type="button" data-i="'+i+'"><span class="ltop"><span class="ld"><b>'+adminEsc(b.name)+'</b><i>'+
+      (b.found?('محفوظ '+adminTime(b.saved_at)):'لسه ما سجّلش')+'</i></span>'+
+      '<span class="bstat '+(b.found?'ok':'no')+'">'+(b.found?'محفوظ':'لسه')+'</span><span class="lc">›</span></span>'+figs+'</button>';
+  });
+  html+='</div><p class="stamp">عرض فقط — مفيش أي زرار بيغيّر رقم أو يحفظ. اضغط أي فرع تشوف يومه كامل.</p>';
+  host.innerHTML=html;
+  $("adPrev").onclick=function(){ adminShift(-1); };
+  $("adNext").onclick=function(){ adminShift(1); };
+  Array.prototype.forEach.call(host.querySelectorAll(".lrow"),function(btn){
+    btn.onclick=function(){ adminOpen(rows[+btn.getAttribute("data-i")]); };
+  });
+  window.scrollTo(0,0);
+}
+function adminOpen(b){
+  if(!b) return;
+  if(!b.found){ toast("الفرع ده لسه ما سجّلش يوم "+dmy(ADMIN.date)); return; }
+  adminRpc("g_day",{p_key:ADMIN.key,p_date:ADMIN.date,p_branch:b.branch_id}).then(function(o){
+    if(!o||!o.found) return;
+    adminDayPaint(o);
+  },function(){ toast("مش قادر أجيب اليوم دلوقتي"); });
+}
+function adminDayPaint(o){
+  var rec=adminRec(o), c=calc(rec), host=$("roView");
+  var rows=[["رصيد سابق (مقفول)",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
+            ["اجمالي مبيعات",c.sales,"strong"],["مردود",rec.refund,""],["مصروفات",rec.expense,""],["الاجمالي",c.total,"strong"],
+            ["رصيد تم توريده",rec.deposit,""],["رصيد مرحل",c.carry,"strong"]];
+  var html=ADMIN_CSS+adminBand();
+  html+='<div class="card2"><div class="ro">نسخة للعرض فقط — مش ممكن تتعدّل</div>'+
+    '<div class="rhead"><span>'+adminEsc(o.name)+'</span><span>'+dmy(o.date)+'</span></div><table>';
+  rows.forEach(function(r){ html+='<tr class="'+r[2]+'"><td>'+r[0]+'</td><td>'+fmt(r[1])+' ج.م</td></tr>'; });
+  html+='</table>';
+  if(rec.notes) html+='<p style="margin:12px 0 0;color:#5A5A5A;font-size:13px">ملاحظات: '+adminEsc(rec.notes)+'</p>';
+  html+='<p class="stamp">اليوم محفوظ '+adminTime(o.saved_at)+' — عرض فقط</p></div>';
+  html+='<div class="robtns"><button class="btn ghost" id="adBack" type="button">‹ رجوع لكل الفروع</button>'+
+        '<button class="btn ghost" id="adPhotos" type="button">مرفقات اليوم</button>'+
+        '<button class="btn" id="adRep" type="button">تقرير اليوم</button></div>';
+  host.innerHTML=html;
+  $("adBack").onclick=function(){ adminPaint(); };
+  $("adPhotos").onclick=function(){ adminPhotos(o); };
+  $("adRep").onclick=function(){
+    lastRec=rec;
+    var cv=reportCanvas(rec,2,[],o.name,"مسؤول الفرع");
+    showCanvas(cv,"تقرير "+dmy(o.date)+" — "+o.name,"تقرير-"+dmy(o.date).replace(/\//g,"-"),"day");
+  };
+  window.scrollTo(0,0);
+}
+function adminPhotos(o){
+  adminRpc("g_photos",{p_key:ADMIN.key,p_date:o.date,p_branch:o.branch_id}).then(function(list){
+    var host=document.getElementById("roPhotosBox");
+    if(!host){ host=document.createElement("div"); host.id="roPhotosBox"; host.className="rophotos"; host.hidden=true; document.body.appendChild(host); }
+    host.hidden=false;
+    host.innerHTML='<div class="ropp"><div class="roph"><b>مرفقات '+dmy(o.date)+' — '+adminEsc(o.name)+'</b>'+
+      '<button type="button" id="adPClose" aria-label="قفل">✕</button></div><div class="ropg" id="adPG"></div></div>';
+    document.getElementById("adPClose").onclick=function(){ host.hidden=true; host.innerHTML=""; };
+    host.onclick=function(ev){ if(ev.target===host){ host.hidden=true; host.innerHTML=""; } };
+    var g=document.getElementById("adPG"); if(!g) return;
+    if(!list||!list.length){ g.innerHTML='<span class="ropempty">اليوم ده مفيش ليه مرفقات.</span>'; return; }
+    list.forEach(function(p){
+      var a=document.createElement("a"); a.href=entPhotoUrl(p.path); a.target="_blank"; a.rel="noopener";
+      var im=document.createElement("img"); im.src=a.href; im.alt="مرفق"; im.loading="lazy";
+      a.appendChild(im); g.appendChild(a);
+    });
+  },function(){
+    toast("مش قادر أجيب الصور دلوقتي");
+  });
+}
+
 function boot(){
   applyTheme(null);
-  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; if(brKey(ek)) branchMode(ek); else { applyTheme("women"); entryMode(ek); } return; }
+  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; if(brKey(ek)) branchMode(ek); else if(mgKey(ek)) adminLinkMode(ek); else { applyTheme("women"); entryMode(ek); } return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
   if(/^#(l|v)=/.test(location.hash||"")){
