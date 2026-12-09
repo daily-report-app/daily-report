@@ -3341,6 +3341,8 @@ function boot(){
 /* the owner dashboard: same screen the bare root used to open, now behind its own key */
 function ownerDash(){
   DASH_VIEW=true;
+  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display=""; });
+  var rv=$("roView"); if(rv) rv.hidden=true;
   var lg=$("lockGate"); if(lg) lg.hidden=false;
   gateCheck();
   loadDB();
