@@ -2828,7 +2828,7 @@ function showDayPhotos(rec){
   document.getElementById("roPClose").onclick=function(){ host.hidden=true; host.innerHTML=""; };
   host.onclick=function(ev){ if(ev.target===host){ host.hidden=true; host.innerHTML=""; } };
   var seq=++ROSEQ, want=rec.date;
-  var getP=(typeof cloudPhotos==="function")?cloudPhotos(rec.date).then(function(l){return {ok:true,list:l||[]};},function(){return {ok:false,list:[]};}):Promise.resolve({ok:true,list:[]});
+  var getP=PHOTO_SRC?PHOTO_SRC(rec.date).then(function(l){return {ok:true,list:l||[]};},function(){return {ok:false,list:[]};}):((typeof cloudPhotos==="function")?cloudPhotos(rec.date).then(function(l){return {ok:true,list:l||[]};},function(){return {ok:false,list:[]};}):Promise.resolve({ok:true,list:[]}));
   getP.then(function(res){
     if(seq!==ROSEQ) return;
     var list=res.list;
@@ -3167,6 +3167,7 @@ function unknownLink(){
 }
 /* the address bar carries the kind of link: /b/<branch>, /g/<key>, /o/<key> */
 function prettyPath(){
+  if(BM.key) return "/m/"+encodeURIComponent(BM.key);
   if(ADMIN && ADMIN.key) return "/g/"+encodeURIComponent(ADMIN.key);
   if(BRANCH_MODE && ENTRY && ENTRY.key) return "/b/"+encodeURIComponent(ENTRY.key);
   if(ENTRY && ENTRY.key) return "/o/"+encodeURIComponent(ENTRY.key);
@@ -3189,12 +3190,87 @@ function legacyEntry(k){
     },function(){ unknownLink(); });
 }
 
+/* ================= branch management link: one branch, read-only, behind that branch's code ================= */
+/* the key in the link names the branch; the code is checked on the server and never stored on the device */
+var BM={key:"",name:"",branch:"",code:""};
+var PHOTO_SRC=null;
+function bmRpc(fn,body){
+  return fetch(SB.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbHdr({"Content-Type":"application/json"}),
+    body:JSON.stringify(body||{})}).then(function(r){
+      return r.text().then(function(t){
+        if(r.ok){ try{ return JSON.parse(t); }catch(e){ return null; } }
+        if(t.indexOf("28000")>=0) throw new Error("badcode");
+        if(t.indexOf("22023")>=0) throw new Error("badlink");
+        throw new Error("x"+r.status);
+      });
+    });
+}
+function bmInfo(key){ return bmRpc("bm_info",{p_key:key}); }
+function bmDays(key,code){ return bmRpc("bm_days",{p_key:key,p_code:code}); }
+function bmPhotos(key,code,date){
+  return bmRpc("bm_photos",{p_key:key,p_code:code,p_date:date}).then(function(rows){
+    return (rows||[]).map(function(x){
+      return {ts:Number(x.ts)||0,name:String(x.name||""),path:String(x.path),
+              url:SB.url+"/storage/v1/object/public/photos/"+x.path};
+    });
+  });
+}
+function bmBand(){
+  return '<div class="band"><h1>تقرير المبيعات وحركة الصندوق</h1><p>'+
+    String(BM.name||"").replace(/[<>&]/g,"")+'</p></div>';
+}
+function bmPaint(rows){
+  ROB=BM.name||""; ROT=null;
+  PHOTO_SRC=function(date){ return bmPhotos(BM.key,BM.code,date); };
+  document.title="تقرير "+(BM.name||"الفرع");
+  showList(mgRows(rows));
+}
+function bmGate(host,msg){
+  host.hidden=false;
+  host.innerHTML=bmBand()+
+    '<div class="card2"><h2>كود الفرع</h2>'+
+    '<p class="tip" style="margin:0 0 8px">اكتب كود فرعك عشان تشوف أيام الفرع.</p>'+
+    '<input class="tin" id="bmIn" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="الكود">'+
+    '<div class="acts"><button class="btn" id="bmGo" type="button">دخول</button></div>'+
+    '<p class="tip" id="bmErr" style="color:#B3123E;margin:8px 0 0">'+(msg||"")+'</p></div>';
+  var go=function(){
+    var v=String(($("bmIn")||{}).value||"").replace(/\D/g,"");
+    if(!v){ $("bmErr").textContent="اكتب الكود"; return; }
+    $("bmErr").textContent="بتأكد…";
+    bmDays(BM.key,v).then(function(rows){
+      BM.code=v; bmPaint(rows||[]);
+    },function(e){
+      $("bmErr").textContent=(String(e&&e.message)==="badcode")?"الكود غلط":"مش قادر أوصل للسيرفر — جرّب تاني";
+    });
+  };
+  $("bmGo").onclick=go;
+  if($("bmIn")) $("bmIn").onkeydown=function(e){ if(e.key==="Enter") go(); };
+  try{ $("bmIn").focus(); }catch(e){}
+}
+function bmMode(key){
+  ADMIN=null; BRANCH_MODE=null; ENTRY=null;
+  applyTheme("women");
+  var host=$("roView");
+  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+  host.hidden=false; document.title="تقرير الفرع";
+  host.innerHTML='<div class="band"><h1>تقرير المبيعات وحركة الصندوق</h1><p>بجيب الفرع…</p></div>';
+  bmInfo(key).then(function(info){
+    BM.key=key; BM.name=(info&&info.name)||""; BM.branch=(info&&info.branch_id)||"";
+    setPretty();
+    bmGate(host);
+  },function(){ unknownLink(); });
+}
+
 function boot(){
   applyTheme(null);
   if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||"";
     if(brKey(ek)){ branchMode(ek); return; }
     if(mgKey(ek)){ adminLinkMode(ek); return; }
     if(/^ent_[0-9a-f]{16,}$/i.test(ek)){ legacyEntry(ek); return; }
+    unknownLink(); return; }
+  if(/^#bm=/i.test(location.hash||"")){
+    var bk=decodeURIComponent(String(location.hash||"").replace(/^#bm=/i,"")).trim();
+    if(bk){ bmMode(bk); return; }
     unknownLink(); return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
