@@ -310,6 +310,80 @@ main{padding:14px 14px 190px;background:var(--bg)}
 .rov .lrow .lfigs .ln i{font-size:11px;color:#7A6B6E;font-style:normal;white-space:nowrap}
 .rov .lrow .lfigs .ln b{font-size:15px;color:#EE438B;font-variant-numeric:tabular-nums;margin-top:2px}
 </style>
+<style id="mentheme">
+html.theme-men .calcrow b{color:#141414;font-variant-numeric:tabular-nums;white-space:nowrap}
+html.theme-men .robox b{color:#141414;font-size:17px;font-variant-numeric:tabular-nums}
+html.theme-men .lockcard h3{margin:0 0 6px;color:#141414;font-size:17px}
+html.theme-men .reccode{font-size:22px;font-weight:700;letter-spacing:2px;color:#141414;text-align:center;background:#EDEDED;border-radius:12px;padding:12px;margin:8px 0;font-variant-numeric:tabular-nums}
+html.theme-men .rov{min-height:100vh;background:#F4F4F4;padding:14px 14px 40px}
+html.theme-men .lockcard .recconf input{width:22px;height:22px;accent-color:#141414}
+html.theme-men .rov .band{background:#141414;color:#fff;border-radius:16px;padding:16px;text-align:center;margin-bottom:12px}
+html.theme-men .rov .rhead{display:flex;justify-content:space-between;font-weight:700;color:#141414;font-size:15px;margin-bottom:8px}
+html.theme-men .rov tr.strong td{background:#EDEDED;color:#141414}
+html.theme-men .rov .foot{text-align:center;color:#141414;font-weight:700;font-size:14px;margin-top:10px}
+html.theme-men .rov .ro{display:inline-block;background:#EDEDED;color:#141414;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;margin-bottom:10px}
+html.theme-men .rov .bad b{display:block;font-size:17px;color:#141414;margin-bottom:8px}
+html.theme-men /* ===== brand band: approved mockup (header band + palette) ===== */
+.appbar{background:#141414;border-bottom:3px solid #141414;padding:16px 14px 15px;overflow:hidden}
+html.theme-men .lockup b{color:#141414;font-size:15px;font-weight:800;letter-spacing:1.6px}
+html.theme-men .lockup i{color:#E6E6E6;font-size:7.5px;font-style:normal;font-weight:700;letter-spacing:5px;margin-top:5px}
+html.theme-men #branchSub{color:#CFCFCF;font-size:11.5px;margin:4px 0 0;display:flex;align-items:center;gap:6px}
+html.theme-men .seg{background:#0D0D0D;position:relative;z-index:2;margin:14px 0 0;padding:4px}
+html.theme-men .seg button{color:#BDBDBD;font-size:13px;font-weight:700}
+html.theme-men .seg button[aria-selected="true"]{background:#141414;color:#fff;box-shadow:0 3px 10px rgba(20,20,20,.38)}
+html.theme-men .card{border-radius:14px;border:1px solid #EAEAEA;background:#fff;box-shadow:0 1px 2px rgba(39,22,20,.05)}
+html.theme-men .card>h2{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;color:#141414;margin:0 0 11px;padding-bottom:9px;border-bottom:1px solid #EFEFEF}
+html.theme-men .card>h2::before{content:"";flex:0 0 auto;width:10px;height:12px;border:2px solid #141414;border-top:0;border-radius:0 0 5px 5px}
+html.theme-men .field label{font-size:11.5px;color:#6E6E6E;font-weight:700}
+html.theme-men .box{border-color:#E4E4E4;background:#FCFCFC}
+html.theme-men .box input{font-weight:700;color:#141414;font-size:16px}
+html.theme-men .robox{background:#EDEDED;border-color:#CFCFCF}
+html.theme-men .robox b{color:#000000;font-size:17px;font-weight:800}
+html.theme-men .calcrow{color:#8A8A8A}
+html.theme-men .daterow .datebtn{border-color:#E4E4E4;background:#FCFCFC}
+html.theme-men .daterow .datebtn .wd{color:#141414;font-weight:800}
+html.theme-men .editflag{background:#EDEDED;border:1px solid #CFCFCF;color:#141414}
+html.theme-men .btn.ghost{border-color:#CFCFCF;color:#000000;background:#fff}
+html.theme-men .actionbar{background:#fff;border-top:1px solid #EAEAEA;box-shadow:0 -10px 26px rgba(39,22,20,.07)}
+html.theme-men .actionbar .btn{background:#141414;border-color:#141414;color:#fff;font-weight:800}
+html.theme-men .toast{background:#141414}
+html.theme-men .rov .rhead{background:#EDEDED;border-radius:12px;padding:11px 13px;margin:0 0 2px;font-size:15px;color:#141414}
+html.theme-men .rov td{padding:11px 8px;border-bottom:1px solid #EAEAEA}
+html.theme-men .rov td:first-child{color:#141414;font-weight:700;text-align:right;font-size:14.5px}
+html.theme-men .rov td:last-child{color:#141414;font-size:16px;text-align:left;font-weight:700;font-variant-numeric:tabular-nums}
+html.theme-men .rov tr.strong td{background:#EDEDED}
+html.theme-men .rov tr.strong td:last-child{color:#141414}
+html.theme-men .rov .foot{color:#141414;border-top:1px solid #EAEAEA;padding-top:12px;margin-top:0;font-size:14.5px}
+html.theme-men .rov .stamp{margin:9px 0 0;color:#6E6E6E;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+html.theme-men /* ===== viewer band: same ink and magenta scarf as the app and the report file ===== */
+.rov .band{background:#141414;box-shadow:inset 0 -3px 0 #141414}
+html.theme-men .rov .band p{font-size:12px;color:#CFCFCF;opacity:1}
+html.theme-men .drow{display:flex;align-items:center;gap:10px;width:100%;border:1px solid #EAEAEA;border-radius:12px;background:#fff;padding:10px 12px;margin-bottom:8px;font:inherit;cursor:pointer;text-align:right}
+html.theme-men .drow .dd b{font-size:15px;color:#141414}
+html.theme-men .drow .dd i{font-size:12px;color:#6E6E6E;font-style:normal;margin-top:2px}
+html.theme-men .drow .dn b{font-size:14px;color:#141414;font-variant-numeric:tabular-nums}
+html.theme-men .drow .dn i{font-size:11px;color:#6E6E6E;font-style:normal;margin-top:2px}
+html.theme-men .delcard{background:#EDEDED;border:1px solid #CFCFCF;border-radius:12px;padding:12px;margin:4px 0 10px}
+html.theme-men .dlrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#6E6E6E;padding:5px 0}
+html.theme-men .dlrow b{color:#141414;font-variant-numeric:tabular-nums}
+html.theme-men .btn.danger{background:#141414;border-color:#141414;color:#fff}
+html.theme-men .rov .lrow .ltop .ld b{font-size:15px;color:#141414}
+html.theme-men .rov .lrow .ltop .ld i{font-size:12px;color:#6E6E6E;font-style:normal}
+html.theme-men .rov .lrow .lfigs .ln i{font-size:11px;color:#6E6E6E;font-style:normal;white-space:nowrap}
+html.theme-men .rov .lrow .lfigs .ln b{font-size:15px;color:#141414;font-variant-numeric:tabular-nums;margin-top:2px}
+html.theme-men .roph{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font:700 16px/1.2 AppArabic,system-ui,sans-serif;color:#141414}
+html.theme-men .roph button{border:0;background:#F1F3F5;border-radius:10px;width:34px;height:34px;font-size:15px;color:#141414}
+html.theme-men .dvpht{display:block;font:700 14px/1.2 AppArabic,system-ui,sans-serif;color:#141414;margin-bottom:8px}
+html.theme-men .dlchoice button{display:flex;flex-direction:column;gap:3px;text-align:right;border:1.5px solid #E4E4E4;background:#fff;border-radius:12px;padding:11px 13px;font:inherit;cursor:pointer}
+html.theme-men .dlchoice button b{font-size:15px;color:#141414}
+html.theme-men .syncbadge{position:fixed;inset-inline-start:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:60;background:#fff;color:#141414;border:1.5px solid #141414;border-radius:999px;padding:6px 12px;font:600 12.5px/1 AppArabic,system-ui,sans-serif;box-shadow:0 6px 18px rgba(39,22,20,.14)}
+html.theme-men{--brand:#141414;--brand-dark:#000000;--brand-soft:#EDEDED;--brand-line:#CFCFCF;--ink:#141414;--muted:#6E6E6E;--line:#E4E4E4;--bg:#F7F7F7;--ok:#3A3A3A;--warn:#555555}
+html.theme-men .appbar{border-bottom-color:#B9B9B9}
+html.theme-men .appbar::before,html.theme-men .appbar::after{background:rgba(255,255,255,.05)}
+html.theme-men .lockup b{color:#F2F2F2}
+html.theme-men .lockup i{display:none}
+html.theme-men #branchSub{color:#CFCFCF}
+</style>
 </head>
 <body>
 <div class="lockgate" id="lockGate" hidden>
@@ -2107,6 +2181,7 @@ var ENTRY=null;
 /* ===== per-branch links: the key decides the branch. the page only displays it. ===== */
 var BRANCH_MODE=null;                     /* {branch_id,name} when the link is a per-branch key */
 function brKey(k){ return /^br_/i.test(String(k||"")); }
+function applyTheme(t){ try{ var d=document.documentElement; if(String(t)==="men") d.classList.add("theme-men"); else d.classList.remove("theme-men"); }catch(e){} }
 function entFn(name){ return BRANCH_MODE?name.replace(/^entry_/,"b_"):name; }
 function brWhoami(k){
   return fetch(SB.url+"/rest/v1/rpc/b_whoami",{method:"POST",
@@ -2121,13 +2196,15 @@ function brWhoami(k){
 }
 function branchMode(key){
   brWhoami(key).then(function(b){
-    BRANCH_MODE={branch_id:String(b.branch_id),name:String(b.name||"")};
+    BRANCH_MODE={branch_id:String(b.branch_id),name:String(b.name||""),theme:String(b.theme||"women")};
+    applyTheme(BRANCH_MODE.theme);
     if(b.name) BRANCH=String(b.name).slice(0,60);
     MANAGER="مسؤول الفرع";                 /* the branch's own manager, not the owner */
     try{ $("branchSub").textContent=BRANCH; }catch(e){}
     entryMode(key);
   },function(){
     BRANCH_MODE=null;
+    applyTheme("women");
     entryMode(key,true);
     toastStay("اللينك ده مش معروف — اطلب لينك فرعك من صاحب المحل",9000);
   });
@@ -2910,7 +2987,7 @@ function gateCheck(){
   },function(){ gateHide(); });
 }
 function boot(){
-  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; if(brKey(ek)) branchMode(ek); else entryMode(ek); return; }
+  if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; if(brKey(ek)) branchMode(ek); else { applyTheme("women"); entryMode(ek); } return; }
   if(/^#m$/i.test(location.hash||"")){ managementMode(); return; }
   /* every old link is a frozen numbers-only snapshot: send it to the live view instead */
   if(/^#(l|v)=/.test(location.hash||"")){
