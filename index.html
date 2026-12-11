@@ -3345,7 +3345,10 @@ var SESSION=null;      /* {token,kind,branch_id,name,legacy,theme} while this ta
 var FD_LIST=[], SESS_BAR=null, FD_TIMER=null;
 
 var FD_CSS='<style>'+
- '#roView .fdlogo{background:#fff;border-radius:18px;padding:26px 16px 18px;text-align:center;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}'+
+ '#roView .fdlogo{background:#141414;border-radius:18px;padding:26px 16px 18px;text-align:center;margin:0 0 12px;box-shadow:0 1px 3px rgba(0,0,0,.18)}'+
+ '#roView .fdlogo .lockup b{color:#F2F2F2}'+
+ '#roView .fdlogo .lockup i{display:none}'+
+ '#roView .fdlogo .sub{color:#BDBDBD}'+
  '#roView .fdlogo .lockup{align-items:center;justify-content:center;text-align:center;margin:0}'+
  '#roView .fdlogo .lockup b{color:#8C1D40;font-size:21px;letter-spacing:2.4px}'+
  '#roView .fdlogo .lockup i{color:#EE438B;font-size:9px;letter-spacing:7px;margin-top:7px}'+
@@ -3369,6 +3372,12 @@ var FD_CSS='<style>'+
  '#sessBar .who.bad{color:#FF9AAE;opacity:1}'+
  '</style>';
 
+function fdStyle(){
+  if(document.getElementById("fdStyle")) return;
+  var st=document.createElement("style"); st.id="fdStyle";
+  st.textContent=FD_CSS.replace(/^<style>/,"").replace(/<\/style>$/,"");
+  document.head.appendChild(st);
+}
 function fdState(txt,kind){
   var e=document.getElementById("fdState"); if(!e) return;
   e.textContent=txt||""; e.className="fdstate"+(kind?(" "+kind):"");
@@ -3377,10 +3386,11 @@ function fdState(txt,kind){
 /* ---------- the picker ---------- */
 function fdPicker(keep){
   if(!keep){ SESSION=null; ADMIN=null; }
-  applyTheme(null);
+  applyTheme("men");   /* the front door belongs to no branch: black and white, like the icon */
   document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
   var host=$("roView"); host.hidden=false; document.title="Daily K";
-  host.innerHTML=FD_CSS+
+  fdStyle();
+  host.innerHTML=
     '<div class="fdlogo">'+'<div class="lockup"><b>ABOULGOUD</b><i>WOMEN</i></div>'+'<p class="sub">اختار الفرع واكتب كلمة السر</p></div>'+
     '<div class="card2">'+
       '<div class="fdfield"><label for="fdBranch">الفرع</label>'+
