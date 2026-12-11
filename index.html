@@ -2353,6 +2353,7 @@ function entryMode(key,dead){
   }
   entryLoadToday();
   entPhotoSetup();
+  try{ entPassSetup(); }catch(e){}
   entRender();
 }
 /* ===== supervisor photos: today only, through the entry key ===== */
@@ -3054,6 +3055,7 @@ function adminRec(b){
           deposit:num(b.deposit),notes:String(b.notes||"")};
 }
 var ADMIN_CSS='<style>'+
+  '#roView .pwbtn{margin-top:10px;border:1.5px solid #fff;background:transparent;color:#fff;border-radius:12px;padding:9px 16px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}'+
   '#roView .dbar{display:flex;align-items:center;justify-content:space-between;gap:10px}'+
   '#roView .dnav{width:40px;height:40px;border-radius:11px;border:1.5px solid #DDD;background:#fff;color:#141414;font-size:19px;line-height:1}'+
   '#roView .dmid{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:#141414;font-variant-numeric:tabular-nums}'+
@@ -3070,13 +3072,150 @@ var ADMIN_CSS='<style>'+
   '#roView .dim{color:#C0C0C0 !important}'+
   '#roView .lrow{display:block;width:100%;border:0;background:none;padding:10px 4px;border-bottom:1px solid #EFEFEF;text-align:right;font:inherit;cursor:pointer}'+
   '</style>';
-function adminBand(){ return '<div class="band"><h1>لينك شامل الإدارة</h1><p>كل الفروع · عرض فقط</p></div>'; }
+/* ===== changing a password: management resets any branch, a branch changes its own ===== */
+function pwSheetCss(){
+  if(document.getElementById("pwCss")) return;
+  var st=document.createElement("style"); st.id="pwCss";
+  st.textContent='#pwSheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:flex-end}'+
+   '#pwSheet .pwcard{background:#fff;width:100%;max-width:520px;margin:0 auto;border-radius:18px 18px 0 0;padding:18px 16px 22px;box-sizing:border-box;box-shadow:0 -2px 18px rgba(0,0,0,.18)}'+
+   '#pwSheet h2{margin:0 0 4px;font-size:17px;font-weight:800;color:#141414;text-align:right}'+
+   '#pwSheet .pwhint{margin:0 0 14px;font-size:12.5px;color:#6E6E6E;line-height:1.55;text-align:right}'+
+   '#pwSheet label{display:block;font-size:12.5px;color:#6E6E6E;margin:0 0 6px;text-align:right}'+
+   '#pwSheet input,#pwSheet select{width:100%;height:50px;box-sizing:border-box;padding:0 14px;border:1.5px solid #E2E2E2;border-radius:13px;background:#fff;color:#141414;font-family:inherit;font-size:17px;font-weight:700;margin:0 0 12px;outline:none;-webkit-appearance:none;appearance:none}'+
+   '#pwSheet input:focus,#pwSheet select:focus{border-color:#141414;box-shadow:0 0 0 3px rgba(20,20,20,.12)}'+
+   '#pwSheet .pwmsg{font-size:13px;min-height:20px;margin:0 0 10px;text-align:right;color:#6E6E6E}'+
+   '#pwSheet .pwmsg.ok{color:#1E7B4F;font-weight:700}'+
+   '#pwSheet .pwmsg.bad{color:#B3123E;font-weight:700}'+
+   '#pwSheet .pwrow{display:flex;gap:8px}'+
+   '#pwSheet .pwbtn{flex:1;height:52px;border:0;border-radius:13px;background:#141414;color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}'+
+   '#pwSheet .pwbtn[disabled]{opacity:.55}'+
+   '#pwSheet .pwcancel{flex:0 0 104px;height:52px;border:1.5px solid #DDD;border-radius:13px;background:#fff;color:#141414;font:inherit;font-size:15px;font-weight:700;cursor:pointer}';
+  document.head.appendChild(st);
+}
+function pwClose(){
+  var sh=document.getElementById("pwSheet");
+  if(sh&&sh.parentNode) sh.parentNode.removeChild(sh);
+}
+function pwMsg(t,kind){
+  var e=document.getElementById("pwMsg"); if(!e) return;
+  e.textContent=t||""; e.className="pwmsg"+(kind?(" "+kind):"");
+}
+function pwOpen(mode){
+  pwSheetCss();
+  pwClose();
+  var isM=(mode==="mgmt");
+  var who=isM?"":"<div style=\"font-size:13px;color:#8A8A8A;margin:0 0 12px\">"+adminEsc((SESSION&&SESSION.name)||"")+"</div>";
+  var sh=document.createElement("div"); sh.id="pwSheet";
+  sh.innerHTML='<div class="pwcard">'+
+    '<h2>'+(isM?"تغيير كلمة سر":"تغيير كلمة سر الفرع")+'</h2>'+
+    '<p class="pwhint">'+(isM
+      ? "اختار الفرع اللي عايز تغيّر كلمته، أو الإدارة. تغيير كلمة سر فرع بيقفل أي جهاز فاتح عليه."
+      : "٦ حروف أو أرقام على الأقل، وحاجة مش سهلة زي 00 أو تاريخ ميلاد.")+'</p>'+
+    who+
+    (isM?'<label for="pwWho">لمين؟</label><select id="pwWho"><option value="">بيجيب الفروع…</option></select>':'')+
+    (isM?'':'<label for="pwOld">كلمة السر الحالية</label><input id="pwOld" type="password" inputmode="numeric" autocomplete="off">')+
+    '<label for="pwNew">كلمة السر الجديدة</label><input id="pwNew" type="password" inputmode="numeric" autocomplete="off">'+
+    '<label for="pwNew2">تأكيدها</label><input id="pwNew2" type="password" inputmode="numeric" autocomplete="off">'+
+    '<div class="pwmsg" id="pwMsg"></div>'+
+    '<div class="pwrow"><button class="pwbtn" id="pwSave" type="button">حفظ</button>'+
+    '<button class="pwcancel" id="pwCancel" type="button">إلغاء</button></div>'+
+  '</div>';
+  document.body.appendChild(sh);
+  document.getElementById("pwCancel").onclick=pwClose;
+  document.getElementById("pwSave").onclick=function(){ pwSave(isM); };
+  var f=document.getElementById("pwNew"); if(f){ try{ f.focus(); }catch(e){} }
+  if(isM) pwFillBranches();
+}
+function pwFillBranches(){
+  var sel=document.getElementById("pwWho"); if(!sel) return;
+  fetch(SB.url+"/rest/v1/rpc/entry_branches",{method:"POST",
+    headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},body:"{}"})
+    .then(function(r){ if(!r.ok) throw new Error("pw"+r.status); return r.json(); })
+    .then(function(list){
+      FD_LIST=Array.isArray(list)?list:[];
+      var h='<option value="">اختار الفرع</option>';
+      FD_LIST.forEach(function(b){ h+='<option value="'+adminEsc(b.branch_id)+'">'+adminEsc(b.name)+'</option>'; });
+      h+='<option value="mgmt">الإدارة</option>';
+      sel.innerHTML=h;
+    },function(){ sel.innerHTML='<option value="">مش قادر أجيب الفروع — اقفل وافتح تاني</option>'; });
+}
+function pwSave(isM){
+  var btn=document.getElementById("pwSave");
+  var n1=document.getElementById("pwNew"), n2=document.getElementById("pwNew2");
+  var oldEl=document.getElementById("pwOld"), whoEl=document.getElementById("pwWho");
+  var a=n1?String(n1.value||""):"", b=n2?String(n2.value||""):"";
+  var id=whoEl?String(whoEl.value||""):"";
+  if(isM && !id){ pwMsg("اختار الفرع الأول","bad"); return; }
+  if(!a){ pwMsg("اكتب كلمة السر الجديدة","bad"); return; }
+  if(a!==b){ pwMsg("الكلمتين مش زي بعض","bad"); return; }
+  if(isM && a.length<2){ pwMsg("كلمة السر قصيرة","bad"); return; }
+  if(!isM && a.length<2){ pwMsg("كلمة السر قصيرة","bad"); return; }
+  if(btn){ btn.disabled=true; btn.textContent="بيحفظ…"; }
+  pwMsg("بيحفظ…","");
+  var done=function(txt,kind){
+    if(btn){ btn.disabled=false; btn.textContent="حفظ"; }
+    pwMsg(txt,kind);
+  };
+  if(isM){
+    adminRpc("t_set_password",{p_login_id:id,p_password:a}).then(function(r){
+      if(r!==true){ done("مش قادر أغيّرها دلوقتي","bad"); return; }
+      var nm="الإدارة";
+      for(var i=0;i<FD_LIST.length;i++) if(FD_LIST[i].branch_id===id) nm=FD_LIST[i].name;
+      if(id==="mgmt"){
+        done("تم — كلمة سر الإدارة اتغيرت. هتدخل تاني بالجديدة.","ok");
+        setTimeout(function(){ pwClose(); fdPicker(false); },1600);
+        return;
+      }
+      done("تم — كلمة سر "+nm+" اتغيرت، وأي جهاز فاتح عليه اتقفل.","ok");
+      if(n1) n1.value=""; if(n2) n2.value="";
+    },function(e){
+      var m=String((e&&e.message)||"");
+      if(m.indexOf("28000")>=0) done("الجلسة انتهت — اقفل وافتح تاني","bad");
+      else if(m.indexOf("22023")>=0) done("كلمة السر قصيرة","bad");
+      else done("مش قادر أغيّرها دلوقتي — اتأكد من النت","bad");
+    });
+    return;
+  }
+  var oldPw=oldEl?String(oldEl.value||""):"";
+  if(!oldPw){ if(btn){btn.disabled=false;btn.textContent="حفظ";} pwMsg("اكتب كلمة السر الحالية","bad"); return; }
+  entRpc("t_change_own_password",{p_old:oldPw,p_new:a}).then(function(r){
+    if(r!==true){ done("مش قادر أغيّرها دلوقتي","bad"); return; }
+    done("تم — كلمة السر اتغيرت. الأجهزة التانية على الفرع ده اتقفلت، والجهاز ده لسه فاتح.","ok");
+    if(n1) n1.value=""; if(n2) n2.value=""; if(oldEl) oldEl.value="";
+    setTimeout(pwClose,2200);
+  },function(e){
+    var m=String((e&&e.message)||"");
+    if(m.indexOf("locked")>=0) done("محاولات كتير — استنى دقيقة وجرب تاني","bad");
+    else if(m.indexOf("28000")>=0) done("كلمة السر الحالية غلط","bad");
+    else if(m.indexOf("22023")>=0) done("كلمة السر الجديدة قصيرة","bad");
+    else done("مش قادر أغيّرها دلوقتي — اتأكد من النت","bad");
+  });
+}
+/* the branch's own card, at the bottom of its day screen */
+function entPassSetup(){
+  var ve=$("viewEntry");
+  if(!ve||$("entPassCard")) return;
+  if(!SESSION||SESSION.kind!=="branch") return;
+  ve.insertAdjacentHTML("beforeend",
+    '<div class="card" id="entPassCard" style="margin-top:12px">'+
+    '<h2><span>كلمة سر الفرع</span></h2>'+
+    '<p class="tip" style="margin:0 0 8px">تغييرها بيقفل أي جهاز تاني فاتح الفرع، والجهاز ده بيفضل فاتح.</p>'+
+    '<button class="btn ghost" id="entPassBtn" type="button">تغيير كلمة السر</button>'+
+    '</div>');
+  $("entPassBtn").onclick=function(){ pwOpen("branch"); };
+}
+
+function adminBand(){
+  var extra=(ADMIN&&ADMIN.token)?'<button class="pwbtn" id="pwOpen" type="button">تغيير كلمة سر</button>':'';
+  return '<div class="band"><h1>لينك شامل الإدارة</h1><p>كل الفروع · عرض فقط</p>'+extra+'</div>';
+}
 function adminLinkMode(key){
   ADMIN={key:/^mg_/i.test(String(key||""))?String(key):"",token:(ADMIN&&ADMIN.token)||"",date:openISO(),rows:[]};
   applyTheme("men");
   document.querySelectorAll(".app,#actionbar").forEach(function(el){ el.style.display="none"; });
   var host=$("roView"); host.hidden=false; document.title="لينك شامل الإدارة";
   host.innerHTML=ADMIN_CSS+adminBand()+'<div class="card2"><div class="ro">بجيب الفروع من السيرفر…</div></div>';
+  var pb=$("pwOpen"); if(pb) pb.onclick=function(){ pwOpen("mgmt"); };
   setPretty();
   adminOpenDay();
 }
