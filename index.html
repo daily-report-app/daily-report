@@ -3420,6 +3420,8 @@ function fdLogin(){
       if(SESSION.name) BRANCH=String(SESSION.name).slice(0,60);
       MANAGER="مسؤول الفرع";
       try{ $("branchSub").textContent=BRANCH; }catch(e){}
+      document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display=""; });
+      var rv=$("roView"); if(rv) rv.hidden=true;
       entryMode("");
     })
     .catch(function(e){
