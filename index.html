@@ -3206,7 +3206,7 @@ function entPassSetup(){
 }
 
 function adminBand(){
-  var extra=(ADMIN&&ADMIN.token)?'<button class="pwbtn" id="pwOpen" type="button">تغيير كلمة سر</button>':'';
+  var extra=(ADMIN&&ADMIN.token)?'<button class="pwbtn" id="pwOpenBtn" type="button">تغيير كلمة سر</button>':'';
   return '<div class="band"><h1>لينك شامل الإدارة</h1><p>كل الفروع · عرض فقط</p>'+extra+'</div>';
 }
 function adminLinkMode(key){
@@ -3215,7 +3215,10 @@ function adminLinkMode(key){
   document.querySelectorAll(".app,#actionbar").forEach(function(el){ el.style.display="none"; });
   var host=$("roView"); host.hidden=false; document.title="لينك شامل الإدارة";
   host.innerHTML=ADMIN_CSS+adminBand()+'<div class="card2"><div class="ro">بجيب الفروع من السيرفر…</div></div>';
-  var pb=$("pwOpen"); if(pb) pb.onclick=function(){ pwOpen("mgmt"); };
+  /* the band is redrawn on every load, so bind on the host once */
+  if(!host.pwBound){ host.pwBound=1; host.addEventListener("click",function(ev){
+    var t=ev.target; while(t&&t!==host){ if(t.id==="pwOpenBtn"){ pwOpen("mgmt"); return; } t=t.parentNode; }
+  }); }
   setPretty();
   adminOpenDay();
 }
