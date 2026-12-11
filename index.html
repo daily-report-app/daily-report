@@ -3423,7 +3423,7 @@ function fdLoadList(okMsg){
 
 /* ---------- the bar that only exists inside a session ---------- */
 function fdBar(){
-  if(!SESSION){
+  if(!SESSION || document.getElementById("fdBranch")){
     if(SESS_BAR && SESS_BAR.parentNode) SESS_BAR.parentNode.removeChild(SESS_BAR);
     SESS_BAR=null; document.body.style.paddingTop=""; return;
   }
@@ -3465,7 +3465,7 @@ function fdSwitchUser(){
 
 /* ---------- one sync button: it pulls the current state and says what happened ---------- */
 function fdSync(){
-  if(!SESSION){
+  if(document.getElementById("fdBranch")){
     var b=document.getElementById("fdSync");
     if(b&&b.disabled) return;
     if(b){ b.disabled=true; b.textContent="بيزامن…"; }
