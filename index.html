@@ -3355,7 +3355,11 @@ var FD_CSS='<style>'+
  '#roView .fdlogo .sub{margin:12px 0 0;font-size:12.5px;color:#8A8A8A}'+
  '#roView .fdfield{margin:0 0 12px}'+
  '#roView .fdfield label{display:block;font-size:12.5px;color:#6E6E6E;margin:0 0 6px}'+
- '#roView select.fdsel{width:100%;border:1.5px solid #DDD;border-radius:14px;padding:14px 16px;font:inherit;font-size:16px;background:#fff;color:#141414;box-sizing:border-box;-webkit-appearance:none;appearance:none;background-image:none}'+
+ '#roView select.fdsel{width:100%;height:54px;box-sizing:border-box;padding:0 16px 0 46px;border:1.5px solid #E2E2E2;border-radius:14px;background-color:#fff;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23141414%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 9l6 6 6-6%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:left 16px center;background-size:18px 18px;font-family:inherit;font-size:16.5px;font-weight:700;color:#141414;-webkit-appearance:none;appearance:none;outline:none;transition:border-color .12s ease,box-shadow .12s ease,background-color .12s ease}'+
+ '#roView select.fdsel.empty{color:#8A8A8A;font-weight:600}'+
+ '#roView select.fdsel:focus{border-color:#141414;box-shadow:0 0 0 3px rgba(20,20,20,.12)}'+
+ '#roView select.fdsel:active{border-color:#141414;background-color:#F7F7F7}'+
+ '#roView select.fdsel:disabled{opacity:.6}'+
  '#roView .fdin{width:100%;border:1.5px solid #DDD;border-radius:14px;padding:14px 16px;font:inherit;font-size:22px;text-align:center;letter-spacing:8px;background:#fff;color:#141414;box-sizing:border-box}'+
  '#roView .fdgo{width:100%;margin-top:2px}'+
  '#roView .fdrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}'+
@@ -3405,6 +3409,8 @@ function fdPicker(keep){
   document.getElementById("fdSync").onclick=function(){ fdSync(); };
   var inp=document.getElementById("fdPass");
   if(inp) inp.onkeydown=function(e){ if(e&&e.key==="Enter"){ e.preventDefault(); fdLogin(); } };
+  var sel0=document.getElementById("fdBranch");
+  if(sel0) sel0.onchange=function(){ this.classList.toggle("empty", !this.value); };
   fdLoadList("");
   window.scrollTo(0,0);
 }
@@ -3424,6 +3430,7 @@ function fdLoadList(okMsg){
       h+='<option value="mgmt">الإدارة — كل الفروع</option>';
       sel.innerHTML=h;
       if(keep) sel.value=keep;
+      sel.classList.toggle("empty", !sel.value);
       fdState(okMsg||"","ok");
     },function(){
       sel.innerHTML='<option value="">مش قادر أجيب الفروع — اضغط مزامنة</option>';
