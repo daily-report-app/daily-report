@@ -2423,7 +2423,9 @@ function entAddFiles(files){
     chain=chain.then(function(){
       return shrinkPhoto(f,1280,0.72).then(function(sh){
         var bid=SESSION?SESSION.branch_id:(BRANCH_MODE?BRANCH_MODE.branch_id:"");
-        var pth=(bid?("b/"+bid+"/"+today):today)+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
+        /* a legacy branch keeps its photos at <date>/file; only the newer branches use b/<branch>/<date>/file */
+        var legacy=!!(SESSION&&SESSION.legacy);
+        var pth=(legacy||!bid?today:("b/"+bid+"/"+today))+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
         return fetch(SB.url+"/storage/v1/object/photos/"+pth,{method:"POST",headers:entHdr({"Content-Type":"image/jpeg"}),body:sh.blob})
           .then(function(r){ if(!r.ok) throw new Error("up"+r.status);
             return entRpc("entry_add_photo_at",{p_path:pth,p_name:String(f.name||"").slice(0,60),p_ts:Date.now(),p_date:today}); })
@@ -3323,7 +3325,9 @@ function adminPhotos(o){
     if(!host){ host=document.createElement("div"); host.id="roPhotosBox"; host.className="rophotos"; host.hidden=true; document.body.appendChild(host); }
     host.hidden=false;
     host.innerHTML='<div class="ropp"><div class="roph"><b>مرفقات '+dmy(o.date)+' — '+adminEsc(o.name)+'</b>'+
-      '<button type="button" id="adPClose" aria-label="قفل">✕</button></div><div class="ropg" id="adPG"></div></div>';
+      '<button type="button" id="adPClose" aria-label="قفل">✕</button></div>'+
+      '<p style="margin:2px 0 8px;font-size:12.5px;color:#6E6E6E">عرض فقط — إضافة الصور من شاشة الفرع، مش من هنا.</p>'+
+      '<div class="ropg" id="adPG"></div></div>';
     document.getElementById("adPClose").onclick=function(){ host.hidden=true; host.innerHTML=""; };
     host.onclick=function(ev){ if(ev.target===host){ host.hidden=true; host.innerHTML=""; } };
     var g=document.getElementById("adPG"); if(!g) return;
