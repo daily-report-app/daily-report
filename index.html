@@ -3339,74 +3339,195 @@ function ownerMode(key){
   },function(){ unknownLink(); });
 }
 
-/* ===== one front door: twelve branches plus الإدارة, each behind its own password ===== */
-/* the token lives in this tab only, never in the address bar and never on disk:
-   a reload or a new tab comes back here and asks again. */
+/* ===== the front door: the logo, one dropdown, a password, a way in ===== */
+/* the token lives in this tab only, never in the address bar and never on disk. */
 var SESSION=null;      /* {token,kind,branch_id,name,legacy,theme} while this tab is open */
-var FD_PICK=null;
+var FD_LIST=[], SESS_BAR=null, FD_TIMER=null;
+
 var FD_CSS='<style>'+
-  '#roView .fdb{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:1.5px solid #E4E4E4;background:#fff;border-radius:14px;padding:15px 16px;margin:0 0 9px;font:inherit;font-size:16.5px;font-weight:700;color:#141414;text-align:right;cursor:pointer}'+
-  '#roView .fdb:active{border-color:#8C1D40}'+
-  '#roView .fdb i{font-style:normal;font-size:11.5px;font-weight:700;color:#8A8A8A}'+
-  '#roView .fdm{border-color:#141414}'+
-  '#roView .fdg{margin:14px 0 8px;font-size:13.5px;color:#6E6E6E;text-align:right}'+
-  '#roView .fdn{margin:0 0 10px;font-size:20px;font-weight:700;color:#141414;text-align:right}'+
-  '#roView .fdin{width:100%;border:1.5px solid #DDD;border-radius:14px;padding:14px 16px;font:inherit;font-size:24px;text-align:center;letter-spacing:8px;background:#fff;color:#141414;box-sizing:border-box}'+
-  '#roView .fdback{border:0;background:none;color:#6E6E6E;font:inherit;font-size:13px;padding:8px;cursor:pointer}'+
-  '</style>';
-function frontDoor(){
-  SESSION=null; FD_PICK=null;
+ '#roView .fdlogo{background:#fff;border-radius:18px;padding:20px 16px 16px;text-align:center;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}'+
+ '#roView .fdlogo .lockup{justify-content:center;margin:0}'+
+ '#roView .fdlogo .sub{margin:10px 0 0;font-size:12.5px;color:#8A8A8A}'+
+ '#roView .fdfield{margin:0 0 12px}'+
+ '#roView .fdfield label{display:block;font-size:12.5px;color:#6E6E6E;margin:0 0 6px}'+
+ '#roView select.fdsel{width:100%;border:1.5px solid #DDD;border-radius:14px;padding:14px 16px;font:inherit;font-size:16px;background:#fff;color:#141414;box-sizing:border-box;-webkit-appearance:none;appearance:none;background-image:none}'+
+ '#roView .fdin{width:100%;border:1.5px solid #DDD;border-radius:14px;padding:14px 16px;font:inherit;font-size:22px;text-align:center;letter-spacing:8px;background:#fff;color:#141414;box-sizing:border-box}'+
+ '#roView .fdgo{width:100%;margin-top:2px}'+
+ '#roView .fdrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}'+
+ '#roView .fdsync{border:1.5px solid #DDD;background:#fff;color:#141414;border-radius:12px;padding:9px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}'+
+ '#roView .fdsync[disabled]{opacity:.55}'+
+ '#roView .fdstate{font-size:12.5px;color:#6E6E6E;text-align:left;flex:1}'+
+ '#roView .fdstate.ok{color:#1E7B4F}'+
+ '#roView .fdstate.bad{color:#B3123E}'+
+ '#sessBar{position:fixed;top:0;left:0;right:0;z-index:9999;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#141414;color:#fff;font-size:12.5px;box-shadow:0 1px 3px rgba(0,0,0,.25)}'+
+ '#sessBar button{border:0;background:#2C2C2C;color:#fff;border-radius:10px;padding:7px 11px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}'+
+ '#sessBar button[disabled]{opacity:.55}'+
+ '#sessBar .who{flex:1;text-align:center;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+ '#sessBar .who.ok{color:#7BD88F;opacity:1}'+
+ '#sessBar .who.bad{color:#FF9AAE;opacity:1}'+
+ '</style>';
+
+function fdState(txt,kind){
+  var e=document.getElementById("fdState"); if(!e) return;
+  e.textContent=txt||""; e.className="fdstate"+(kind?(" "+kind):"");
+}
+
+/* ---------- the picker ---------- */
+function fdPicker(keep){
+  if(!keep){ SESSION=null; ADMIN=null; }
   applyTheme(null);
   document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
   var host=$("roView"); host.hidden=false; document.title="Daily K";
-  host.innerHTML=FD_CSS+'<div class="band"><h1>Daily K</h1><p>اختار الفرع واكتب كلمة السر</p></div>'+
-    '<div class="card2" id="fdCard"><div class="fdg" id="fdList">بجيب الفروع…</div></div>';
-  fdPaint("");
+  host.innerHTML=FD_CSS+
+    '<div class="fdlogo">'+'<div class="lockup"><b>ABOULGOUD</b><i>WOMEN</i></div>'+'<p class="sub">اختار الفرع واكتب كلمة السر</p></div>'+
+    '<div class="card2">'+
+      '<div class="fdfield"><label for="fdBranch">الفرع</label>'+
+        '<select class="fdsel" id="fdBranch"><option value="">بيجيب الفروع…</option></select></div>'+
+      '<div class="fdfield"><label for="fdPass">كلمة السر</label>'+
+        '<input class="fdin" id="fdPass" type="password" inputmode="numeric" autocomplete="off" placeholder="••"></div>'+
+      '<button class="btn fdgo" id="fdGo" type="button">دخول</button>'+
+      '<div class="fdrow"><button class="fdsync" id="fdSync" type="button">مزامنة</button><span class="fdstate" id="fdState"></span></div>'+
+    '</div>';
+  fdBar();
+  document.getElementById("fdGo").onclick=function(){ fdLogin(); };
+  document.getElementById("fdSync").onclick=function(){ fdSync(); };
+  var inp=document.getElementById("fdPass");
+  if(inp) inp.onkeydown=function(e){ if(e&&e.key==="Enter"){ e.preventDefault(); fdLogin(); } };
+  fdLoadList("");
   window.scrollTo(0,0);
 }
-function fdPaint(msg){
-  var box=document.getElementById("fdList"); if(!box) return;
+function frontDoor(){ fdPicker(false); }
+
+/* the branch list comes from the server every time; nothing is guessed or cached */
+function fdLoadList(okMsg){
+  var sel=document.getElementById("fdBranch"); if(!sel) return;
   fetch(SB.url+"/rest/v1/rpc/entry_branches",{method:"POST",
     headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},body:"{}"})
     .then(function(r){ if(!r.ok) throw new Error("fd"+r.status); return r.json(); })
     .then(function(list){
-      var h="";
-      if(msg) h+='<div class="fdg" style="color:#B3123E">'+adminEsc(msg)+'</div>';
-      (list||[]).forEach(function(b){
-        h+='<button class="fdb" type="button" data-b="'+adminEsc(b.branch_id)+'" data-n="'+adminEsc(b.name)+'"><span>'+adminEsc(b.name)+'</span></button>';
-      });
-      h+='<button class="fdb fdm" type="button" data-b="mgmt" data-n="الإدارة"><span>الإدارة</span><i>كل الفروع</i></button>';
-      box.innerHTML=h;
-      Array.prototype.forEach.call(box.querySelectorAll(".fdb"),function(btn){
-        btn.onclick=function(){ fdAsk(btn.getAttribute("data-b"),btn.getAttribute("data-n")); };
-      });
+      FD_LIST=Array.isArray(list)?list:[];
+      var keep=sel.value;
+      var h='<option value="">اختار الفرع</option>';
+      FD_LIST.forEach(function(b){ h+='<option value="'+adminEsc(b.branch_id)+'">'+adminEsc(b.name)+'</option>'; });
+      h+='<option value="mgmt">الإدارة — كل الفروع</option>';
+      sel.innerHTML=h;
+      if(keep) sel.value=keep;
+      fdState(okMsg||"","ok");
     },function(){
-      box.innerHTML='<div class="fdg">مش قادر أجيب الفروع دلوقتي — اتأكد من النت وافتح تاني.</div>';
+      sel.innerHTML='<option value="">مش قادر أجيب الفروع — اضغط مزامنة</option>';
+      fdState("فشل — مفيش اتصال بالسيرفر","bad");
     });
 }
-function fdAsk(id,name){
-  FD_PICK={id:String(id||""),name:String(name||"")};
-  var box=document.getElementById("fdList"); if(!box) return;
-  box.innerHTML='<div class="fdn">'+adminEsc(name)+'</div>'+
-    '<input class="fdin" id="fdPass" type="password" inputmode="numeric" autocomplete="off" placeholder="••">'+
-    '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="fdGo" type="button" style="flex:1">دخول</button></div>'+
-    '<button class="fdback" id="fdBack" type="button">رجوع</button>'+
-    '<div class="fdg" id="fdMsg"></div>';
-  var inp=document.getElementById("fdPass");
-  document.getElementById("fdGo").onclick=function(){ fdLogin(); };
-  document.getElementById("fdBack").onclick=function(){ frontDoor(); };
-  if(inp){ inp.onkeydown=function(e){ if(e&&e.key==="Enter"){ e.preventDefault(); fdLogin(); } }; try{ inp.focus(); }catch(e){} }
+
+/* ---------- the bar that only exists inside a session ---------- */
+function fdBar(){
+  if(!SESSION){
+    if(SESS_BAR && SESS_BAR.parentNode) SESS_BAR.parentNode.removeChild(SESS_BAR);
+    SESS_BAR=null; document.body.style.paddingTop=""; return;
+  }
+  if(!SESS_BAR){
+    SESS_BAR=document.createElement("div"); SESS_BAR.id="sessBar";
+    SESS_BAR.innerHTML='<button type="button" id="sbBack">رجوع</button>'+
+      '<span class="who" id="sbWho"></span>'+
+      '<span style="display:flex;gap:8px"><button type="button" id="sbSync">مزامنة</button>'+
+      '<button type="button" id="sbSwitch">تبديل المستخدم</button></span>';
+    document.body.appendChild(SESS_BAR);
+    document.body.style.paddingTop="46px";
+    document.getElementById("sbBack").onclick=function(){ fdBarState("",""); fdPicker(true); };
+    document.getElementById("sbSwitch").onclick=function(){ fdSwitchUser(); };
+    document.getElementById("sbSync").onclick=function(){ fdSync(); };
+  }
+  var w=document.getElementById("sbWho"); if(w){ w.className="who"; w.textContent=SESSION.name||""; }
 }
+function fdBarState(txt,kind){
+  var w=document.getElementById("sbWho"); if(!w) return;
+  if(!txt){ w.className="who"; w.textContent=(SESSION&&SESSION.name)||""; return; }
+  w.className="who"+(kind?(" "+kind):""); w.textContent=txt;
+  if(FD_TIMER) clearTimeout(FD_TIMER);
+  FD_TIMER=setTimeout(function(){ fdBarState("",""); },7000);
+}
+function fdSwitchUser(){
+  var tok=SESSION&&SESSION.token;
+  SESSION=null; ADMIN=null;
+  fdBar();
+  if(tok){
+    try{
+      fetch(SB.url+"/rest/v1/rpc/entry_logout",{method:"POST",
+        headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
+        body:JSON.stringify({p_token:tok})}).catch(function(){});
+    }catch(e){}
+  }
+  fdPicker(false);
+  fdState("تم الخروج — اكتب كلمة السر من جديد","ok");
+}
+
+/* ---------- one sync button: it pulls the current state and says what happened ---------- */
+function fdSync(){
+  if(!SESSION){
+    var b=document.getElementById("fdSync");
+    if(b&&b.disabled) return;
+    if(b){ b.disabled=true; b.textContent="بيزامن…"; }
+    fdState("بيجيب الفروع من السيرفر…","");
+    fetch(SB.url+"/rest/v1/rpc/entry_branches",{method:"POST",
+      headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},body:"{}"})
+      .then(function(r){ if(!r.ok) throw new Error("fd"+r.status); return r.json(); })
+      .then(function(list){
+        FD_LIST=Array.isArray(list)?list:[];
+        var sel=document.getElementById("fdBranch");
+        if(sel){
+          var keep=sel.value, h='<option value="">اختار الفرع</option>';
+          FD_LIST.forEach(function(x){ h+='<option value="'+adminEsc(x.branch_id)+'">'+adminEsc(x.name)+'</option>'; });
+          h+='<option value="mgmt">الإدارة — كل الفروع</option>';
+          sel.innerHTML=h; if(keep) sel.value=keep;
+        }
+        if(b){ b.disabled=false; b.textContent="مزامنة"; }
+        fdState("تم — "+FD_LIST.length+" فرع من السيرفر "+fdClock(),"ok");
+      },function(){
+        if(b){ b.disabled=false; b.textContent="مزامنة"; }
+        fdState("فشل — مفيش اتصال بالسيرفر","bad");
+      });
+    return;
+  }
+  var sb=document.getElementById("sbSync");
+  if(sb&&sb.disabled) return;
+  if(sb){ sb.disabled=true; sb.textContent="بيزامن…"; }
+  fdBarState("بيزامن…","");
+  var finish=function(txt,kind){
+    if(sb){ sb.disabled=false; sb.textContent="مزامنة"; }
+    fdBarState(txt,kind);
+  };
+  if(SESSION.kind==="mgmt"){
+    adminRpc("g_branches",{p_date:ADMIN&&ADMIN.date?ADMIN.date:openISO()}).then(function(){
+      try{ adminOpenDay(); }catch(e){}
+      finish("تم — "+fdClock(),"ok");
+    },function(){ finish("فشل — مفيش اتصال بالسيرفر","bad"); });
+    return;
+  }
+  entRpc("t_day_at",{p_date:entryTodayISO()}).then(function(){
+    try{ entryLoadToday(); }catch(e){}
+    try{ entRender(); }catch(e){}
+    finish("تم — "+fdClock(),"ok");
+  },function(){ finish("فشل — مفيش اتصال بالسيرفر","bad"); });
+}
+function fdClock(){
+  var d=new Date(), h=d.getHours(), ap=h<12?"ص":"م", h12=h%12; if(h12===0) h12=12;
+  return h12+":"+("0"+d.getMinutes()).slice(-2)+" "+ap;
+}
+
+/* ---------- in ---------- */
 function fdLogin(){
-  if(!FD_PICK) return;
-  var inp=document.getElementById("fdPass"), btn=document.getElementById("fdGo"), msg=document.getElementById("fdMsg");
+  var sel=document.getElementById("fdBranch"), inp=document.getElementById("fdPass");
+  var btn=document.getElementById("fdGo");
+  var id=sel?String(sel.value||""):"";
   var pw=inp?String(inp.value||""):"";
-  if(!pw){ if(msg) msg.textContent="اكتب كلمة السر"; return; }
+  if(!id){ fdState("اختار الفرع الأول","bad"); if(sel){ try{ sel.focus(); }catch(e){} } return; }
+  if(!pw){ fdState("اكتب كلمة السر","bad"); if(inp){ try{ inp.focus(); }catch(e){} } return; }
   if(btn){ btn.disabled=true; btn.textContent="بيدخل…"; }
+  fdState("بيدخل…","");
   fetch(SB.url+"/rest/v1/rpc/entry_login",{method:"POST",
     headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
-    body:JSON.stringify({p_branch:FD_PICK.id,p_password:pw})})
-    .then(function(r){ return r.text().then(function(t){ return {ok:r.ok,status:r.status,t:t}; }); })
+    body:JSON.stringify({p_branch:id,p_password:pw})})
+    .then(function(r){ return r.text().then(function(t){ return {ok:r.ok,t:t}; }); })
     .then(function(x){
       if(!x.ok){
         var m="كلمة السر غلط";
@@ -3417,7 +3538,15 @@ function fdLogin(){
       if(!o||!o.token) throw new Error("مش قادر أدخل دلوقتي");
       SESSION={token:String(o.token),kind:String(o.kind||"branch"),branch_id:String(o.branch_id||""),
                name:String(o.name||""),legacy:!!o.legacy,theme:String(o.theme||"women")};
-      if(SESSION.kind==="mgmt"){ ADMIN={token:SESSION.token,date:openISO(),rows:[]}; adminLinkMode(""); return; }
+      if(btn){ btn.disabled=false; btn.textContent="دخول"; }
+      if(inp){ try{ inp.value=""; }catch(e){} }
+      if(SESSION.kind==="mgmt"){
+        ADMIN={token:SESSION.token,date:openISO(),rows:[]};
+        document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+        adminLinkMode("");
+        fdBar();
+        return;
+      }
       BRANCH_MODE=null;
       applyTheme(SESSION.theme);
       if(SESSION.name) BRANCH=String(SESSION.name).slice(0,60);
@@ -3426,11 +3555,12 @@ function fdLogin(){
       document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display=""; });
       var rv=$("roView"); if(rv) rv.hidden=true;
       entryMode("");
+      fdBar();
     })
     .catch(function(e){
       try{ console.error("fdLogin",e); }catch(x){}
       if(btn){ btn.disabled=false; btn.textContent="دخول"; }
-      if(msg) msg.textContent=String((e&&e.message)||"مش قادر أدخل دلوقتي");
+      fdState(String((e&&e.message)||"مش قادر أدخل دلوقتي"),"bad");
       if(inp){ try{ inp.value=""; inp.focus(); }catch(x){} }
     });
 }
