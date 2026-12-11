@@ -2269,8 +2269,9 @@ function entryPushDay(d,retried){
 }
 /* only yesterday's carry comes back from the server, nothing else */
 function entryPrevCarry(){
+  var body=SESSION?{p_token:SESSION.token,p_date:entryTodayISO()}:{p_key:(ENTRY&&ENTRY.key)||"",p_date:entryTodayISO()};
   return fetch(SB.url+"/rest/v1/rpc/"+entFn("entry_prev_carry_at"),{method:"POST",
-    headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify({p_key:(ENTRY&&ENTRY.key)||"",p_date:entryTodayISO()})})
+    headers:entHdr({"Content-Type":"application/json"}),body:JSON.stringify(body)})
     .then(function(r){ return r.ok?r.json():null; })
     .then(function(o){
       if(!o) return {ok:false};
