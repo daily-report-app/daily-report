@@ -2209,7 +2209,7 @@ var ENTRY=null;
 var BRANCH_MODE=null;                     /* {branch_id,name} when the link is a per-branch key */
 function brKey(k){ return /^br_/i.test(String(k||"")); }
 function applyTheme(t){ try{ var d=document.documentElement; if(String(t)==="men") d.classList.add("theme-men"); else d.classList.remove("theme-men"); }catch(e){} }
-function entFn(name){ return BRANCH_MODE?name.replace(/^entry_/,"b_"):name; }
+function entFn(name){ return BRANCH_MODE?name.replace(/^entry_/,"b_"):(SESSION?name.replace(/^entry_/,"t_"):name); }
 function brWhoami(k){
   return fetch(SB.url+"/rest/v1/rpc/b_whoami",{method:"POST",
     headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
@@ -2252,8 +2252,9 @@ function entryLink(k){
 function entryPushDay(d,retried){
   var body={p_key:ENTRY.key,p_date:entryTodayISO(),p_payload:{branch:BRANCH,prev:d.prev,cash:d.cash,visa:d.visa,insta:d.insta,vodafone:d.vodafone,
     sanad:d.sanad,refund:d.refund,expense:d.expense,deposit:d.deposit,notes:d.notes}};
+  if(SESSION){ delete body.p_key; body.p_token=SESSION.token; }
   return fetch(SB.url+"/rest/v1/rpc/"+entFn("entry_upsert_day_at"),{method:"POST",
-    headers:sbHdr({"Content-Type":"application/json"}),body:JSON.stringify(body)})
+    headers:entHdr({"Content-Type":"application/json"}),body:JSON.stringify(body)})
     .then(function(r){ return r.text().then(function(t){
       if(!r.ok){
         if(!retried && t.indexOf("day_frozen")>=0){
@@ -2298,10 +2299,12 @@ function entryLoadToday(){
     });
   };
   pending("بيحسب رصيد سابق…");
-  var loadDay=BRANCH_MODE
+  var loadDay=SESSION
+    ? entRpc("t_day_at",{p_date:d}).then(function(o){ return (o&&o.found)?[o]:[]; })
+    : (BRANCH_MODE
     ? entRpc("b_day_at",{p_key:ENTRY.key,p_date:d}).then(function(o){ return (o&&o.found)?[o]:[]; })
     : fetch(SB.url+"/rest/v1/days?select=*&date=eq."+d,{headers:sbHdr()})
-        .then(function(r){ if(!r.ok) throw new Error("d"+r.status); return r.json(); });
+        .then(function(r){ if(!r.ok) throw new Error("d"+r.status); return r.json(); }));
   return loadDay
     .then(function(rows){
       mem.records=[]; if(rows&&rows.length) mem.records.push(cloudRec(rows[0]));
@@ -2334,7 +2337,7 @@ function entryMode(key,dead){
   if($("dayPrev")) $("dayPrev").onclick=function(){ goDate(shiftISO(entryTodayISO(),-1)); };
   if($("dayNext")) $("dayNext").onclick=function(){ goDate(shiftISO(entryTodayISO(),1)); };
   if($("dateBtn")) $("dateBtn").onclick=function(){ var i=$("f_date"); try{ if(i.showPicker){ i.showPicker(); return; } }catch(e){} i.focus(); i.click(); };
-  if(!ENTRY.key){
+  if(!ENTRY.key && !SESSION){
     var b=$("btnSave"); if(b){ b.disabled=true; b.textContent="اللينك ناقص"; }
     toastStay("اللينك ناقص — اطلب لينك مسؤول الفرع من صاحب المحل",8000);
     return;
@@ -2352,12 +2355,15 @@ function entryMode(key,dead){
 /* ===== supervisor photos: today only, through the entry key ===== */
 function entHdr(extra){
   var h={"apikey":SB.key,"Authorization":"Bearer "+SB.key,"x-entry-key":ENTRY.key||""};
+  if(SESSION) h["x-entry-token"]=SESSION.token;
   if(EDIT_CODE) h["x-edit-code"]=EDIT_CODE;
   if(extra) for(var k in extra) h[k]=extra[k];
   return h;
 }
 function entRpc(fn,body){
-  return fetch(SB.url+"/rest/v1/rpc/"+entFn(fn),{method:"POST",headers:entHdr({"Content-Type":"application/json"}),body:JSON.stringify(body||{})})
+  var bb=body||{};
+  if(SESSION){ var o={}; for(var k in bb){ if(k!=="p_key") o[k]=bb[k]; } o.p_token=SESSION.token; bb=o; }
+  return fetch(SB.url+"/rest/v1/rpc/"+entFn(fn),{method:"POST",headers:entHdr({"Content-Type":"application/json"}),body:JSON.stringify(bb)})
     .then(function(r){ return r.text().then(function(t){
       if(!r.ok) throw new Error("rpc"+r.status+":"+String(t).slice(0,80));
       try{ return JSON.parse(t); }catch(e){ return null; }
@@ -2412,7 +2418,8 @@ function entAddFiles(files){
   list.forEach(function(f){
     chain=chain.then(function(){
       return shrinkPhoto(f,1280,0.72).then(function(sh){
-        var pth=(BRANCH_MODE?("b/"+BRANCH_MODE.branch_id+"/"+today):today)+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
+        var bid=SESSION?SESSION.branch_id:(BRANCH_MODE?BRANCH_MODE.branch_id:"");
+        var pth=(bid?("b/"+bid+"/"+today):today)+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
         return fetch(SB.url+"/storage/v1/object/photos/"+pth,{method:"POST",headers:entHdr({"Content-Type":"image/jpeg"}),body:sh.blob})
           .then(function(r){ if(!r.ok) throw new Error("up"+r.status);
             return entRpc("entry_add_photo_at",{p_path:pth,p_name:String(f.name||"").slice(0,60),p_ts:Date.now(),p_date:today}); })
@@ -3017,9 +3024,15 @@ var ADMIN=null;
 function mgKey(k){ return /^mg_/i.test(String(k||"")); }
 function adminEsc(t){ return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 function adminRpc(name,args){
-  return fetch(SB.url+"/rest/v1/rpc/"+name,{method:"POST",
+  var fn=name, a=args||{};
+  if(ADMIN && ADMIN.token){
+    fn=String(name).replace(/^g_/,"t_g_");
+    a={}; for(var k in (args||{})){ if(k!=="p_key") a[k]=args[k]; }
+    a.p_token=ADMIN.token;
+  }
+  return fetch(SB.url+"/rest/v1/rpc/"+fn,{method:"POST",
     headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
-    body:JSON.stringify(args)}).then(function(r){
+    body:JSON.stringify(a)}).then(function(r){
       return r.text().then(function(t){
         if(!r.ok) throw new Error("admin"+r.status);
         var o=null; try{ o=JSON.parse(t); }catch(e){}
@@ -3056,7 +3069,7 @@ var ADMIN_CSS='<style>'+
   '</style>';
 function adminBand(){ return '<div class="band"><h1>لينك شامل الإدارة</h1><p>كل الفروع · عرض فقط</p></div>'; }
 function adminLinkMode(key){
-  ADMIN={key:String(key||""),date:openISO(),rows:[]};
+  ADMIN={key:/^mg_/i.test(String(key||""))?String(key):"",token:(ADMIN&&ADMIN.token)||"",date:openISO(),rows:[]};
   applyTheme("men");
   document.querySelectorAll(".app,#actionbar").forEach(function(el){ el.style.display="none"; });
   var host=$("roView"); host.hidden=false; document.title="لينك شامل الإدارة";
@@ -3323,6 +3336,99 @@ function ownerMode(key){
   },function(){ unknownLink(); });
 }
 
+/* ===== one front door: twelve branches plus الإدارة, each behind its own password ===== */
+/* the token lives in this tab only, never in the address bar and never on disk:
+   a reload or a new tab comes back here and asks again. */
+var SESSION=null;      /* {token,kind,branch_id,name,legacy,theme} while this tab is open */
+var FD_PICK=null;
+var FD_CSS='<style>'+
+  '#roView .fdb{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:1.5px solid #E4E4E4;background:#fff;border-radius:14px;padding:15px 16px;margin:0 0 9px;font:inherit;font-size:16.5px;font-weight:700;color:#141414;text-align:right;cursor:pointer}'+
+  '#roView .fdb:active{border-color:#8C1D40}'+
+  '#roView .fdb i{font-style:normal;font-size:11.5px;font-weight:700;color:#8A8A8A}'+
+  '#roView .fdm{border-color:#141414}'+
+  '#roView .fdg{margin:14px 0 8px;font-size:13.5px;color:#6E6E6E;text-align:right}'+
+  '#roView .fdn{margin:0 0 10px;font-size:20px;font-weight:700;color:#141414;text-align:right}'+
+  '#roView .fdin{width:100%;border:1.5px solid #DDD;border-radius:14px;padding:14px 16px;font:inherit;font-size:24px;text-align:center;letter-spacing:8px;background:#fff;color:#141414;box-sizing:border-box}'+
+  '#roView .fdback{border:0;background:none;color:#6E6E6E;font:inherit;font-size:13px;padding:8px;cursor:pointer}'+
+  '</style>';
+function frontDoor(){
+  SESSION=null; FD_PICK=null;
+  applyTheme(null);
+  document.querySelectorAll(".app,.wrap,#actionbar,#sheet").forEach(function(el){ el.style.display="none"; });
+  var host=$("roView"); host.hidden=false; document.title="Branch Daily K";
+  host.innerHTML=FD_CSS+'<div class="band"><h1>Branch Daily K</h1><p>اختار الفرع واكتب كلمة السر</p></div>'+
+    '<div class="card2" id="fdCard"><div class="fdg" id="fdList">بجيب الفروع…</div></div>';
+  fdPaint("");
+  window.scrollTo(0,0);
+}
+function fdPaint(msg){
+  var box=document.getElementById("fdList"); if(!box) return;
+  fetch(SB.url+"/rest/v1/rpc/entry_branches",{method:"POST",
+    headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},body:"{}"})
+    .then(function(r){ if(!r.ok) throw new Error("fd"+r.status); return r.json(); })
+    .then(function(list){
+      var h="";
+      if(msg) h+='<div class="fdg" style="color:#B3123E">'+adminEsc(msg)+'</div>';
+      (list||[]).forEach(function(b){
+        h+='<button class="fdb" type="button" data-b="'+adminEsc(b.branch_id)+'" data-n="'+adminEsc(b.name)+'"><span>'+adminEsc(b.name)+'</span></button>';
+      });
+      h+='<button class="fdb fdm" type="button" data-b="mgmt" data-n="الإدارة"><span>الإدارة</span><i>كل الفروع</i></button>';
+      box.innerHTML=h;
+      Array.prototype.forEach.call(box.querySelectorAll(".fdb"),function(btn){
+        btn.onclick=function(){ fdAsk(btn.getAttribute("data-b"),btn.getAttribute("data-n")); };
+      });
+    },function(){
+      box.innerHTML='<div class="fdg">مش قادر أجيب الفروع دلوقتي — اتأكد من النت وافتح تاني.</div>';
+    });
+}
+function fdAsk(id,name){
+  FD_PICK={id:String(id||""),name:String(name||"")};
+  var box=document.getElementById("fdList"); if(!box) return;
+  box.innerHTML='<div class="fdn">'+adminEsc(name)+'</div>'+
+    '<input class="fdin" id="fdPass" type="password" inputmode="numeric" autocomplete="off" placeholder="••">'+
+    '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="fdGo" type="button" style="flex:1">دخول</button></div>'+
+    '<button class="fdback" id="fdBack" type="button">رجوع</button>'+
+    '<div class="fdg" id="fdMsg"></div>';
+  var inp=document.getElementById("fdPass");
+  document.getElementById("fdGo").onclick=function(){ fdLogin(); };
+  document.getElementById("fdBack").onclick=function(){ frontDoor(); };
+  if(inp){ inp.onkeydown=function(e){ if(e&&e.key==="Enter"){ e.preventDefault(); fdLogin(); } }; try{ inp.focus(); }catch(e){} }
+}
+function fdLogin(){
+  if(!FD_PICK) return;
+  var inp=document.getElementById("fdPass"), btn=document.getElementById("fdGo"), msg=document.getElementById("fdMsg");
+  var pw=inp?String(inp.value||""):"";
+  if(!pw){ if(msg) msg.textContent="اكتب كلمة السر"; return; }
+  if(btn){ btn.disabled=true; btn.textContent="بيدخل…"; }
+  fetch(SB.url+"/rest/v1/rpc/entry_login",{method:"POST",
+    headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
+    body:JSON.stringify({p_branch:FD_PICK.id,p_password:pw})})
+    .then(function(r){ return r.text().then(function(t){
+      if(!r.ok){
+        var m="كلمة السر غلط";
+        if(t.indexOf("locked")>=0) m="محاولات كتير — استنى دقيقة وجرب تاني";
+        throw new Error(m);
+      }
+      try{ return JSON.parse(t); }catch(e){ throw new Error("مش قادر أدخل دلوقتي"); }
+    }); })
+    .then(function(o){
+      if(!o||!o.token) throw new Error("مش قادر أدخل دلوقتي");
+      SESSION={token:String(o.token),kind:String(o.kind||"branch"),branch_id:String(o.branch_id||""),
+               name:String(o.name||""),legacy:!!o.legacy,theme:String(o.theme||"women")};
+      if(SESSION.kind==="mgmt"){ ADMIN={token:SESSION.token,date:openISO(),rows:[]}; adminLinkMode(""); return; }
+      BRANCH_MODE=null;
+      applyTheme(SESSION.theme);
+      if(SESSION.name) BRANCH=String(SESSION.name).slice(0,60);
+      MANAGER="مسؤول الفرع";
+      try{ $("branchSub").textContent=BRANCH; }catch(e){}
+      entryMode("");
+    },function(e){
+      if(btn){ btn.disabled=false; btn.textContent="دخول"; }
+      if(msg) msg.textContent=String((e&&e.message)||"مش قادر أدخل دلوقتي");
+      if(inp){ try{ inp.value=""; inp.focus(); }catch(x){} }
+    });
+}
+
 function boot(){
   applyTheme(null);
   if(/^#e(=|$)/i.test(location.hash||"")){ var ek=entryKeyFromHash()||""; LINK_KEY=ek;
@@ -3344,7 +3450,7 @@ function boot(){
     try{ location.replace(location.origin+"/#m"); }catch(e){ location.hash="#m"; }
     return;
   }
-  unknownLink(); return;
+  frontDoor(); return;
 }
 
 /* the owner dashboard: same screen the bare root used to open, now behind its own key */
