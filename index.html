@@ -3403,15 +3403,14 @@ function fdLogin(){
   fetch(SB.url+"/rest/v1/rpc/entry_login",{method:"POST",
     headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
     body:JSON.stringify({p_branch:FD_PICK.id,p_password:pw})})
-    .then(function(r){ return r.text().then(function(t){
-      if(!r.ok){
+    .then(function(r){ return r.text().then(function(t){ return {ok:r.ok,status:r.status,t:t}; }); })
+    .then(function(x){
+      if(!x.ok){
         var m="كلمة السر غلط";
-        if(t.indexOf("locked")>=0) m="محاولات كتير — استنى دقيقة وجرب تاني";
+        if(String(x.t).indexOf("locked")>=0) m="محاولات كتير — استنى دقيقة وجرب تاني";
         throw new Error(m);
       }
-      try{ return JSON.parse(t); }catch(e){ throw new Error("مش قادر أدخل دلوقتي"); }
-    }); })
-    .then(function(o){
+      var o=null; try{ o=JSON.parse(x.t); }catch(e){ throw new Error("مش قادر أدخل دلوقتي"); }
       if(!o||!o.token) throw new Error("مش قادر أدخل دلوقتي");
       SESSION={token:String(o.token),kind:String(o.kind||"branch"),branch_id:String(o.branch_id||""),
                name:String(o.name||""),legacy:!!o.legacy,theme:String(o.theme||"women")};
@@ -3422,7 +3421,9 @@ function fdLogin(){
       MANAGER="مسؤول الفرع";
       try{ $("branchSub").textContent=BRANCH; }catch(e){}
       entryMode("");
-    },function(e){
+    })
+    .catch(function(e){
+      try{ console.error("fdLogin",e); }catch(x){}
       if(btn){ btn.disabled=false; btn.textContent="دخول"; }
       if(msg) msg.textContent=String((e&&e.message)||"مش قادر أدخل دلوقتي");
       if(inp){ try{ inp.value=""; inp.focus(); }catch(x){} }
