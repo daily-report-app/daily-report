@@ -3042,9 +3042,13 @@ function adminRpc(name,args){
     headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
     body:JSON.stringify(a)}).then(function(r){
       return r.text().then(function(t){
-        if(!r.ok) throw new Error("admin"+r.status);
-        var o=null; try{ o=JSON.parse(t); }catch(e){}
-        return o;
+        if(!r.ok){
+          var o=null; try{ o=JSON.parse(t); }catch(e){}
+          var m=(o&&(o.message||o.details||o.hint))||("admin"+r.status);
+          var err=new Error(m); err.status=r.status; throw err;
+        }
+        var o2=null; try{ o2=JSON.parse(t); }catch(e){}
+        return o2;
       });
     });
 }
@@ -3763,6 +3767,153 @@ function adminDelDay(branchId,date,after){
   },function(){ toast("مش قادر أمسح اليوم — اتأكد من النت"); if(after) after(false); });
 }
 
+/* ===== تعديل يوم محفوظ: الإدارة بتفتحه بكود، وبتحفظ يوم ورا يوم بالترتيب ===== */
+var ED={branch:"",name:"",date:"",code:"",days:null,next:null,busy:false};
+function edCountFrom(branch,date){
+  var m=(ARCH&&ARCH.map&&ARCH.map[branch])||null; if(!m) return -1;
+  var n=0; for(var k in m){ if(m[k] && String(k)>=String(date)) n++; }
+  return n;
+}
+function edSheetCss(){
+  if(document.getElementById("edCss")) return;
+  var st=document.createElement("style"); st.id="edCss";
+  st.textContent="#edSheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10002;display:flex;align-items:flex-end;justify-content:center}"+
+   "#edSheet .edc{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:540px;padding:16px 16px 20px;max-height:92vh;overflow:auto;font-family:inherit}"+
+   "#edSheet h2{margin:0 0 10px;font-size:18px;color:#271614}"+
+   "#edSheet p{margin:0 0 8px;font-size:13.5px;color:#5A6B78;line-height:1.65}"+
+   "#edSheet p.warn{color:#271614}"+
+   "#edSheet label{display:block;font-size:12.5px;color:#8A8A8A;margin:10px 0 4px}"+
+   "#edSheet input,#edSheet select{width:100%;padding:11px 12px;border:1.5px solid #EFE3E8;border-radius:12px;font:inherit;background:#fff;box-sizing:border-box}"+
+   "#edSheet .row{display:flex;gap:10px}"+
+   "#edSheet .row>div{flex:1;min-width:0}"+
+   "#edSheet .acts{display:flex;gap:10px;margin-top:14px}"+
+   "#edSheet .acts button{flex:1;padding:12px;border-radius:12px;border:0;font:inherit;font-weight:700}"+
+   "#edSheet .go{background:#EE438B;color:#fff}"+
+   "#edSheet .no{background:#F4F4F4;color:#5A5A5A}"+
+   "#edMsg{margin-top:10px;font-size:13px;min-height:18px;line-height:1.6}"+
+   "#edMsg.bad{color:#B3123E}#edMsg.ok{color:#177245}";
+  document.head.appendChild(st);
+}
+function edMsg(t,k){ var e=document.getElementById("edMsg"); if(e){ e.textContent=t||""; e.className=k||""; } }
+function edClose(){
+  var sh=document.getElementById("edSheet"); if(sh&&sh.parentNode) sh.parentNode.removeChild(sh);
+  if(ED.branch && ARCH&&ARCH.map&&ARCH.map[ED.branch]) archBranch(ED.branch);
+}
+function edOpen(o){
+  edSheetCss();
+  ED={branch:o.branch_id,name:o.name,date:o.date,code:"",days:null,next:null,busy:false};
+  var n=edCountFrom(o.branch_id,o.date);
+  var later=(n>0)?(n-1):-1;
+  var sh=document.createElement("div"); sh.id="edSheet";
+  sh.innerHTML='<div class="edc"><h2>تعديل يوم محفوظ</h2>'+
+    '<p><b>'+adminEsc(o.name)+'</b> — يوم <b>'+dmy(o.date)+'</b></p>'+
+    '<p class="warn">'+(later>0
+      ? ('التعديل هيتفتح على اليوم ده، ومعاه <b>'+later+'</b> يوم بعده ('+later+'). لازم يتحفظوا بالترتيب، واحد ورا التاني، وكل يوم رصيده السابق بيتحسب من اليوم اللي قبله.')
+      : (later===0 ? 'اليوم ده آخر يوم محفوظ للفرع، فمفيش أيام بعده.' : 'مش قادر أعدّ الأيام اللي بعده دلوقتي — هتظهر بعد ما تفتح.'))+'</p>'+
+    '<label for="edCode">كود التعديل</label><input id="edCode" type="password" inputmode="numeric" autocomplete="off">'+
+    '<div id="edMsg"></div>'+
+    '<div class="acts"><button class="go" id="edUnlock" type="button">افتح التعديل</button>'+
+    '<button class="no" id="edCancel" type="button">إلغاء</button></div></div>';
+  document.body.appendChild(sh);
+  document.getElementById("edCancel").onclick=edClose;
+  document.getElementById("edUnlock").onclick=edUnlockNow;
+}
+function edUnlockNow(){
+  if(ED.busy) return;
+  var c=String((document.getElementById("edCode")||{}).value||"").trim();
+  if(!c){ edMsg("اكتب كود التعديل","bad"); return; }
+  var b=document.getElementById("edUnlock"); ED.busy=true;
+  if(b){ b.disabled=true; b.textContent="بيفتح…"; }
+  adminRpc("t_open_edit",{p_branch:ED.branch,p_date:ED.date,p_code:c}).then(function(r){
+    if(!r||!r.days){ ED.busy=false; if(b){b.disabled=false;b.textContent="افتح التعديل";} edMsg("مش قادر أفتح التعديل","bad"); return; }
+    ED.code=c; ED.days=r.days.slice();
+    return adminRpc("t_edit_state",{p_branch:ED.branch}).then(function(st){
+      ED.busy=false; ED.next=(st&&st.next)||null; edForm();
+    });
+  }).catch(function(e){
+    ED.busy=false; if(b){ b.disabled=false; b.textContent="افتح التعديل"; }
+    var m=String((e&&e.message)||"");
+    edMsg(m.indexOf("bad edit code")>=0?"كود التعديل غلط":(m.indexOf("no such day")>=0?"اليوم مش محفوظ":("مش قادر أفتح التعديل"+(m?(" — "+m):""))),"bad");
+  });
+}
+function edForm(){
+  var sh=document.getElementById("edSheet"); if(!sh) return;
+  var card=sh.querySelector(".edc"); if(!card) return;
+  var days=(ED.days||[]);
+  var opts=days.map(function(d){ return '<option value="'+adminEsc(d)+'"'+(d===ED.next?' selected':'')+'>'+dmy(d)+(d===ED.next?' — الدور عليه':'')+'</option>'; }).join("");
+  card.innerHTML='<h2>تعديل يوم محفوظ</h2>'+
+    '<p><b>'+adminEsc(ED.name)+'</b> — التعديل مفتوح من <b>'+dmy(ED.date)+'</b>، وفاضل <b>'+days.length+'</b> يوم.</p>'+
+    '<p class="warn">الدور على: <b>'+(ED.next?dmy(ED.next):"—")+'</b></p>'+
+    '<label for="edDay">اليوم اللي هتحفظه</label><select id="edDay">'+opts+'</select>'+
+    '<div class="row"><div><label for="edCash">مبيع كاش</label><input id="edCash" inputmode="decimal"></div>'+
+    '<div><label for="edVisa">مبيع فيزا</label><input id="edVisa" inputmode="decimal"></div></div>'+
+    '<div class="row"><div><label for="edInsta">انستا باي</label><input id="edInsta" inputmode="decimal"></div>'+
+    '<div><label for="edVodafone">فودافون كاش</label><input id="edVodafone" inputmode="decimal"></div></div>'+
+    '<div class="row"><div><label for="edSanad">سند</label><input id="edSanad" inputmode="decimal"></div>'+
+    '<div><label for="edRefund">مردود</label><input id="edRefund" inputmode="decimal"></div></div>'+
+    '<div class="row"><div><label for="edExpense">مصروفات</label><input id="edExpense" inputmode="decimal"></div>'+
+    '<div><label for="edDeposit">رصيد تم توريده</label><input id="edDeposit" inputmode="decimal"></div></div>'+
+    '<label for="edNotes">ملاحظات</label><input id="edNotes" type="text">'+
+    '<div id="edMsg"></div>'+
+    '<div class="acts"><button class="go" id="edSave" type="button">احفظ اليوم ده</button>'+
+    '<button class="no" id="edCancel" type="button">قفل</button></div>';
+  document.getElementById("edCancel").onclick=edClose;
+  document.getElementById("edSave").onclick=edSaveNow;
+  document.getElementById("edDay").onchange=edPrefill;
+  edPrefill();
+}
+function edPrefill(){
+  var d=String((document.getElementById("edDay")||{}).value||"");
+  var set=function(id,v){ var el=document.getElementById(id); if(el) el.value=(v===null||v===undefined)?"":String(v); };
+  ["edCash","edVisa","edInsta","edVodafone","edSanad","edRefund","edExpense","edDeposit","edNotes"].forEach(function(id){ set(id,""); });
+  if(!d) return;
+  adminRpc("t_day_at",{p_date:d}).then(function(r){
+    if(!r||r.found===false) return;
+    set("edCash",num(r.cash)); set("edVisa",num(r.visa)); set("edInsta",num(r.insta));
+    set("edVodafone",num(r.vodafone)); set("edSanad",num(r.sanad)); set("edRefund",num(r.refund));
+    set("edExpense",num(r.expense)); set("edDeposit",num(r.deposit)); set("edNotes",String(r.notes||""));
+    edMsg("الرصيد السابق الحالي: "+fmt(num(r.prev)),"");
+  },function(){ edMsg("مش قادر أجيب أرقام اليوم ده","bad"); });
+}
+function edSaveNow(){
+  if(ED.busy) return;
+  var d=String((document.getElementById("edDay")||{}).value||"");
+  var g=function(id){ var el=document.getElementById(id); var v=el?String(el.value||"").replace(/,/g,"").trim():""; if(v==="") return null; var n=Number(v); return isFinite(n)?n:null; };
+  var payload={cash:g("edCash"),visa:g("edVisa"),insta:g("edInsta"),vodafone:g("edVodafone"),
+               sanad:g("edSanad"),refund:g("edRefund"),expense:g("edExpense"),deposit:g("edDeposit"),
+               notes:String((document.getElementById("edNotes")||{}).value||"")};
+  var b=document.getElementById("edSave"); ED.busy=true;
+  if(b){ b.disabled=true; b.textContent="بيحفظ…"; }
+  adminRpc("t_resave_day",{p_branch:ED.branch,p_date:d,p_payload:payload,p_code:ED.code}).then(function(r){
+    ED.busy=false; if(b){ b.disabled=false; b.textContent="احفظ اليوم ده"; }
+    if(!r||!r.date){ edMsg("مش قادر أحفظ","bad"); return; }
+    var line="اتحفظ "+dmy(r.date)+" — الرصيد السابق: "+fmt(num(r.prev_before))+" ← "+fmt(num(r.prev));
+    adminRpc("t_edit_state",{p_branch:ED.branch}).then(function(st){
+      ED.next=(st&&st.next)||null;
+      if(ED.next){
+        if(ED.days){ var i=ED.days.indexOf(String(r.date)); if(i>=0) ED.days.splice(i,1); }
+        edForm(); edMsg(line+" — الدور على "+dmy(ED.next),"ok");
+      } else {
+        var sh=document.getElementById("edSheet"), card=sh&&sh.querySelector(".edc");
+        if(card){
+          card.innerHTML='<h2>خلص التعديل</h2><p class="warn">'+adminEsc(line)+'</p>'+
+            '<p>كل أيام النافذة اتحفظت، والتعديل اتقفل.</p>'+
+            '<div class="acts"><button class="go" id="edDone" type="button">تمام</button></div>';
+          var dn=document.getElementById("edDone"); if(dn) dn.onclick=edClose;
+        }
+      }
+    },function(){ edMsg(line,"ok"); });
+  }).catch(function(e){
+    ED.busy=false; if(b){ b.disabled=false; b.textContent="احفظ اليوم ده"; }
+    var m=String((e&&e.message)||"");
+    if(m.indexOf("الترتيب مطلوب")>=0){ edMsg(m,"bad"); return; }
+    if(m.indexOf("bad edit code")>=0){ edMsg("كود التعديل غلط","bad"); return; }
+    if(m.indexOf("no open window")>=0){ edMsg("التعديل مش مفتوح — اقفل وافتحه تاني بكود التعديل","bad"); return; }
+    if(m.indexOf("day before the window")>=0){ edMsg("اليوم ده قبل النافذة اللي فتحتها","bad"); return; }
+    edMsg("مش قادر أحفظ — جرّب تاني"+(m?(" ("+m+")"):""),"bad");
+  });
+}
+
 function adminDayPaint(o){
   var rec=adminRec(o), c=calc(rec), host=$("roView");
   var rows=[["رصيد سابق (مقفول)",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
@@ -3778,6 +3929,7 @@ function adminDayPaint(o){
   html+='<div class="robtns"><button class="btn ghost" id="adBack" type="button">‹ رجوع لكل الفروع</button>'+
         '<button class="btn ghost" id="adPhotos" type="button">مرفقات اليوم</button>'+
         '<button class="btn" id="adRep" type="button">تقرير اليوم</button>'+
+        '<button class="btn ghost" id="adEdit" type="button">تعديل اليوم</button>'+
         '<button class="btn ghost" id="adDel" type="button" style="color:#B3123E;border-color:#B3123E">مسح اليوم</button></div>';
   host.innerHTML=html;
   $("adBack").onclick=function(){ adminPaint(); };
@@ -3799,6 +3951,7 @@ function adminDayPaint(o){
     });
   };
   $("adRep").onclick=function(){ dayReportOpen(o); };
+  var edb=$("adEdit"); if(edb) edb.onclick=function(){ edOpen(o); };
   window.scrollTo(0,0);
 }
 function adminPhotos(o){
