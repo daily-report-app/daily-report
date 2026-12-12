@@ -3408,6 +3408,112 @@ function adminOpen(b){
     adminDayPaint(o);
   },function(){ toast("مش قادر أجيب اليوم دلوقتي"); });
 }
+/* ===== small builders used by the day report: zip/docx/pdf ===== */
+/* ---- pure builders: zip/docx/pdf, no DOM ---- */
+function crc32(buf){
+  var c, crc=0xFFFFFFFF;
+  for(var i=0;i<buf.length;i++){
+    c=(crc^buf[i])&0xFF;
+    for(var k=0;k<8;k++) c = (c&1)?(0xEDB88320^(c>>>1)):(c>>>1);
+    crc=(crc>>>8)^c;
+  }
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function u16(n){ return [n&0xFF,(n>>8)&0xFF]; }
+function u32(n){ return [n&0xFF,(n>>8)&0xFF,(n>>16)&0xFF,(n>>24)&0xFF]; }
+function zipStore(files){
+  var enc=new TextEncoder(), chunks=[], central=[], offset=0;
+  files.forEach(function(f){
+    var name=enc.encode(f.name), data=f.data, crc=crc32(data);
+    var lh=[].concat([0x50,0x4b,0x03,0x04],u16(20),u16(0),u16(0),u16(0),u16(0),u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0));
+    var lhb=new Uint8Array(lh);
+    chunks.push(lhb,name,data);
+    central.push({name:name,crc:crc,size:data.length,offset:offset});
+    offset+=lhb.length+name.length+data.length;
+  });
+  var cd=[], cdlen=0;
+  central.forEach(function(e){
+    var h=new Uint8Array([].concat([0x50,0x4b,0x01,0x02],u16(20),u16(20),u16(0),u16(0),u16(0),u16(0),u32(e.crc),u32(e.size),u32(e.size),u16(e.name.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(e.offset)));
+    cd.push(h,e.name); cdlen+=h.length+e.name.length;
+  });
+  var eocd=new Uint8Array([].concat([0x50,0x4b,0x05,0x06],u16(0),u16(0),u16(central.length),u16(central.length),u32(cdlen),u32(offset),u16(0)));
+  var total=offset+cdlen+eocd.length, out=new Uint8Array(total), p=0;
+  chunks.concat(cd,[eocd]).forEach(function(b){ out.set(b,p); p+=b.length; });
+  return out;
+}
+function xmlEsc(t){ return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function docxParagraph(text,bold,size,center){
+  return '<w:p><w:pPr><w:bidi/>'+(center?'<w:jc w:val="center"/>':'')+'</w:pPr><w:r><w:rPr><w:rtl/>'+
+    (bold?'<w:b/>':'')+(size?'<w:sz w:val="'+size+'"/><w:szCs w:val="'+size+'"/>':'')+
+    '</w:rPr><w:t xml:space="preserve">'+xmlEsc(text)+'</w:t></w:r></w:p>';
+}
+function buildDocx(meta,rows,notes){
+  var body='';
+  body+=docxParagraph(meta.title,true,36,true);
+  body+=docxParagraph(meta.subtitle,false,26,true);
+  body+='<w:p/>';
+  var tbl='<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:bidiVisual/>'+
+    '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="999999"/><w:left w:val="single" w:sz="6" w:color="999999"/>'+
+    '<w:bottom w:val="single" w:sz="6" w:color="999999"/><w:right w:val="single" w:sz="6" w:color="999999"/>'+
+    '<w:insideH w:val="single" w:sz="4" w:color="CCCCCC"/><w:insideV w:val="single" w:sz="4" w:color="CCCCCC"/></w:tblBorders></w:tblPr>';
+  rows.forEach(function(r){
+    var bold=!!r[2];
+    tbl+='<w:tr><w:tc><w:tcPr><w:tcW w:w="5200" w:type="dxa"/></w:tcPr>'+
+      '<w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rtl/>'+(bold?'<w:b/>':'')+'<w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(r[0])+'</w:t></w:r></w:p></w:tc>'+
+      '<w:tc><w:tcPr><w:tcW w:w="3200" w:type="dxa"/></w:tcPr>'+
+      '<w:p><w:pPr><w:bidi/><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:rtl/>'+(bold?'<w:b/>':'')+'<w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(r[1])+'</w:t></w:r></w:p></w:tc></w:tr>';
+  });
+  tbl+='</w:tbl>';
+  body+=tbl;
+  body+='<w:p/>';
+  if(notes) body+=docxParagraph("ملاحظات: "+notes,false,24);
+  body+=docxParagraph(meta.footer,false,20);
+  var doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+
+    '<w:sectPr><w:bidi/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr>'+
+    '</w:body></w:document>';
+  var types='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+    '<Default Extension="xml" ContentType="application/xml"/>'+
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+
+    '</Types>';
+  var rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'+
+    '</Relationships>';
+  var enc=new TextEncoder();
+  return zipStore([
+    {name:"[Content_Types].xml",data:enc.encode(types)},
+    {name:"_rels/.rels",data:enc.encode(rels)},
+    {name:"word/document.xml",data:enc.encode(doc)}
+  ]);
+}
+function buildPdfFromJpeg(jpg,iw,ih){
+  var pw=595.28, ph=841.89, m=28;
+  var sc=Math.min((pw-2*m)/iw,(ph-2*m)/ih), w=iw*sc, h=ih*sc, x=(pw-w)/2, y=ph-m-h;
+  var enc=new TextEncoder(), parts=[], len=0, off=[];
+  function push(b){ var u=(typeof b==="string")?enc.encode(b):b; parts.push(u); len+=u.length; }
+  push("%PDF-1.4\n");
+  function obj(n,body){ off[n]=len; push(n+" 0 obj\n"+body+"\nendobj\n"); }
+  obj(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2,"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+pw.toFixed(2)+" "+ph.toFixed(2)+"] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
+  off[4]=len;
+  push("4 0 obj\n<< /Type /XObject /Subtype /Image /Width "+iw+" /Height "+ih+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpg.length+" >>\nstream\n");
+  push(jpg);
+  push("\nendstream\nendobj\n");
+  var content="q "+w.toFixed(2)+" 0 0 "+h.toFixed(2)+" "+x.toFixed(2)+" "+y.toFixed(2)+" cm /Im0 Do Q";
+  obj(5,"<< /Length "+content.length+" >>\nstream\n"+content+"\nendstream");
+  var xref=len;
+  push("xref\n0 6\n0000000000 65535 f \n");
+  for(var i=1;i<=5;i++) push(("0000000000"+off[i]).slice(-10)+" 00000 n \n");
+  push("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF");
+  var out=new Uint8Array(len), p=0;
+  parts.forEach(function(b){ out.set(b,p); p+=b.length; });
+  return out;
+}
+
 /* ===== تقرير اليوم: جدول + صورة + PDF + ورد ===== */
 function dayReportRows(o){
   var rec=adminRec(o), c=calc(rec);
