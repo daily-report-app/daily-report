@@ -3572,7 +3572,7 @@ function buildDocxReport(meta,head,vals,labels,notes){
     cell({w:W[4]+W[5]+W[6],span:3,fill:C.soft,noBorder:true,
       paras:para(meta.date,true,30,C.ink,"end")}),830);
   var hd='';
-  for(i=0;i<head.length;i++) hd+=cell({w:W[i],fill:C.brand,text:head[i],bold:true,sz:26,color:C.white,align:"center"});
+  for(i=0;i<head.length;i++) hd+=cell({w:W[i],fill:C.brand,text:head[i],bold:true,sz:22,color:C.white,align:"center"});
   tbl+=row(hd,980);
   var vr='';
   for(i=0;i<vals.length;i++){
