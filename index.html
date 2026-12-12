@@ -3587,7 +3587,7 @@ function buildDocxReport(meta,head,vals,labels,notes){
   }
   tbl+=row(cell({w:TOTAL,span:7,fill:C.soft,noBorder:true,paras:para(meta.footer,true,38,C.ink,"center")}),680);
   tbl+='</w:tbl>';
-  var body=tbl+(notes?'<w:p><w:pPr><w:bidi/><w:spacing w:before="160" w:after="0"/></w:pPr>'+run("ملاحظات: "+notes,false,22,C.ink)+'</w:p>':'');
+  var body=tbl;
   var doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+
     '<w:sectPr><w:bidi/><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'+
