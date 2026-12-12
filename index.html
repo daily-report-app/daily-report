@@ -3578,11 +3578,11 @@ function buildDocxReport(meta,head,vals,labels,notes){
     paras:para(meta.title,true,52,C.white,"center")+para(meta.branch,false,34,C.white,"center")}),880);
   tbl+=row(cell({w:TOTAL,span:7,fill:C.accent,noBorder:true,paras:para("",false,2,C.accent,"center")}),60);
   tbl+=row(cell({w:W[0]+W[1]+W[2]+W[3],span:4,fill:C.soft,noBorder:true,
-      paras:para("اليوم / "+meta.day,true,38,C.accent,"right")})+
+      paras:para("اليوم / "+meta.day,true,38,C.accent,"start")})+
     cell({w:W[4]+W[5]+W[6],span:3,fill:C.soft,noBorder:true,
-      paras:para(meta.date,true,38,C.ink,"left")}),600);
+      paras:para(meta.date,true,38,C.ink,"end")}),600);
   var hd='';
-  for(i=0;i<head.length;i++) hd+=cell({w:W[i],fill:C.brand,text:head[i],bold:true,sz:30,color:C.white,align:"center"});
+  for(i=0;i<head.length;i++) hd+=cell({w:W[i],fill:C.brand,text:head[i],bold:true,sz:26,color:C.white,align:"center"});
   tbl+=row(hd,620);
   var vr='';
   for(i=0;i<vals.length;i++){
