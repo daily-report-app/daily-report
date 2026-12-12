@@ -3207,8 +3207,122 @@ function entPassSetup(){
   $("entPassBtn").onclick=function(){ ppOpen("branch"); };
 }
 
+/* ===== أرشيف الفرع: كل الأيام اللي حفظها فرع، من غير ما تلف يوم بيوم ===== */
+var ARCH={map:{}, oldest:"", busy:false, batch:6};
+
+function archStart(){ return ARCH.oldest || (ADMIN&&ADMIN.date?ADMIN.date:todayISO()); }
+
+function archScan(days, onTick, done){
+  var d=parseISO(archStart()), dates=[];
+  for(var i=0;i<days;i++){ dates.push(isoOf(d)); d.setDate(d.getDate()-1); }
+  ARCH.oldest=dates[dates.length-1];
+  var next=0, fin=0, total=dates.length;
+  ARCH.busy=true;
+  var step=function(){
+    if(next>=total){ if(fin>=total){ ARCH.busy=false; if(done) done(); } return; }
+    var day=dates[next++];
+    adminRpc("g_branches",{p_key:ADMIN.key,p_date:day}).then(function(o){
+      if(o&&o.branches){
+        o.branches.forEach(function(b){
+          if(!b.found) return;
+          if(!ARCH.map[b.branch_id]) ARCH.map[b.branch_id]={};
+          ARCH.map[b.branch_id][day]={branch_id:b.branch_id,name:b.name,date:day,prev:b.prev,cash:b.cash,visa:b.visa,
+            insta:b.insta,vodafone:b.vodafone,sanad:b.sanad,refund:b.refund,expense:b.expense,deposit:b.deposit,
+            notes:b.notes,saved_at:b.saved_at};
+        });
+      }
+    },function(){}).then(function(){
+      fin++; if(onTick) onTick(fin,total); step();
+    });
+  };
+  for(var k=0;k<ARCH.batch;k++) step();
+}
+
+function archProg(txt){ var e=$("archProg"); if(e) e.textContent=txt; }
+
+function archDaysOf(id){
+  var m=ARCH.map[id]||{}; return Object.keys(m).sort().reverse().map(function(d){ return m[d]; });
+}
+
+function archList(){
+  var host=$("roView"), rows=ADMIN.rows||[];
+  var html=ADMIN_CSS+adminBand();
+  html+='<div class="card2"><div class="ro">أرشيف الفروع</div>'+
+    '<p style="margin:6px 0 0;font-size:12.5px;color:#6E6E6E;line-height:1.6">اضغط أي فرع تشوف كل الأيام اللي حفظها، الأحدث الأول. '+
+    'الفترة اللي فتحتها: من '+dmy(ARCH.oldest||todayISO())+' لحد '+dmy(archToday())+'.</p>'+
+    '<p class="stamp" id="archProg">'+(ARCH.busy?"بجيب الأيام…":"جاهز")+'</p></div>';
+  html+='<div class="card2"><div class="ro">الفروع — '+rows.length+'</div>';
+  rows.forEach(function(b,i){
+    var ds=archDaysOf(b.branch_id), last=ds[0];
+    html+='<button class="lrow" type="button" data-a="'+i+'"><span class="ltop"><span class="ld"><b>'+adminEsc(b.name)+'</b><i>'+
+      (last?('آخر يوم '+dmy(last.date)+' · '+adminTime(last.saved_at)):'مفيش أيام محفوظة في الفترة دي')+'</i></span>'+
+      '<span class="bstat '+(ds.length?'ok':'no')+'">'+(ds.length?(ds.length+' يوم'):'—')+'</span><span class="lc">›</span></span></button>';
+  });
+  html+='</div><div class="robtns"><button class="btn ghost" id="archBack" type="button">‹ رجوع لكل الفروع</button>'+
+    '<button class="btn ghost" id="archMore" type="button">شوف أقدم</button></div>'+
+    '<p class="stamp">عرض فقط — مفيش تعديل ولا حفظ من هنا.</p>';
+  host.innerHTML=html;
+  $("archBack").onclick=function(){ adminPaint(); };
+  $("archMore").onclick=function(){
+    if(ARCH.busy) return;
+    archProg("بجيب الأيام…"); archList();
+    archScan(90,function(a,b){ archProg("بجيب الأيام… "+a+"/"+b); },function(){ archList(); });
+  };
+  Array.prototype.forEach.call(host.querySelectorAll(".lrow"),function(btn){
+    btn.onclick=function(){ var b=rows[+btn.getAttribute("data-a")]; if(b) archBranch(b.branch_id); };
+  });
+  window.scrollTo(0,0);
+}
+
+function archBranch(id){
+  var host=$("roView"), ds=archDaysOf(id), b=(ADMIN.rows||[]).filter(function(x){return x.branch_id===id;})[0]||{name:id};
+  var shown=ds.slice(0,200);
+  var html=ADMIN_CSS+adminBand();
+  html+='<div class="card2"><div class="ro">'+adminEsc(b.name)+' — الأيام المحفوظة</div>'+
+    '<p class="stamp">'+(ds.length?(ds.length>200?('بيّن آخر 200 من '+ds.length+' يوم'):(ds.length+' يوم')):'مفيش أيام محفوظة في الفترة دي')+'</p>';
+  if(!ds.length){
+    html+='<p style="margin:10px 0 0;font-size:13px;color:#6E6E6E">جرّب «شوف أقدم» من الشاشة اللي قبل دي.</p>';
+  }
+  shown.forEach(function(r){
+    var c=calc(r);
+    html+='<button class="lrow" type="button" data-d="'+r.date+'"><span class="ltop"><span class="ld"><b>'+dmy(r.date)+' · '+wd(r.date)+'</b><i>محفوظ '+adminTime(r.saved_at)+'</i></span>'+
+      '<span class="lc">›</span></span><span class="lfigs">'+
+      '<span class="ln"><i>مبيعات</i><b>'+fmt(c.sales)+'</b></span>'+
+      '<span class="ln"><i>مبيع كاش</i><b>'+fmt(r.cash)+'</b></span>'+
+      '<span class="ln"><i>مرحل</i><b>'+fmt(c.carry)+'</b></span></span></button>';
+  });
+  html+='</div><div class="robtns"><button class="btn ghost" id="archBack2" type="button">‹ رجوع لأرشيف الفروع</button></div>';
+  host.innerHTML=html;
+  $("archBack2").onclick=function(){ archList(); };
+  Array.prototype.forEach.call(host.querySelectorAll(".lrow"),function(btn){
+    btn.onclick=function(){ archDay(id,btn.getAttribute("data-d")); };
+  });
+  window.scrollTo(0,0);
+}
+
+function archDay(id,date){
+  var b=(ADMIN.rows||[]).filter(function(x){return x.branch_id===id;})[0]||{name:id};
+  adminRpc("g_day",{p_key:ADMIN.key,p_date:date,p_branch:id}).then(function(o){
+    if(!o||!o.found){ toast("مش قادر أجيب اليوم ده دلوقتي"); return; }
+    if(!o.name) o.name=b.name;
+    ADMIN.date=date;
+    adminDayPaint(o);
+    var back=$("adBack");
+    if(back){ back.textContent="‹ رجوع لأيام الفرع"; back.onclick=function(){ archBranch(id); }; }
+  },function(){ toast("مش قادر أجيب اليوم ده دلوقتي"); });
+}
+
+function archOpen(){
+  if(ARCH.busy) return;
+  if(ARCH.oldest){ archList(); return; }
+  var host=$("roView");
+  host.innerHTML=ADMIN_CSS+adminBand()+'<div class="card2"><div class="ro">أرشيف الفروع</div><p class="stamp" id="archProg">بجيب الأيام… 0/90</p></div>';
+  archScan(90,function(a,t){ archProg("بجيب الأيام… "+a+"/"+t); },function(){ archList(); });
+}
+
 function adminBand(){
   var extra=(ADMIN&&ADMIN.token)?'<button class="pwbtn" id="pwOpenBtn" type="button">تغيير كلمة سر</button>':'';
+  extra+=(ADMIN&&ADMIN.token)?'<button class="pwbtn" id="archBtn" type="button">أرشيف الفروع</button>':'';
   return '<div class="band"><h1>لينك شامل الإدارة</h1><p>كل الفروع · عرض فقط</p>'+extra+'</div>';
 }
 function adminLinkMode(key){
@@ -3219,7 +3333,7 @@ function adminLinkMode(key){
   host.innerHTML=ADMIN_CSS+adminBand()+'<div class="card2"><div class="ro">بجيب الفروع من السيرفر…</div></div>';
   /* the band is redrawn on every load, so bind on the host once */
   if(!host.pwBound){ host.pwBound=1; host.addEventListener("click",function(ev){
-    var t=ev.target; while(t&&t!==host){ if(t.id==="pwOpenBtn"){ ppOpen("mgmt"); return; } t=t.parentNode; }
+    var t=ev.target; while(t&&t!==host){ if(t.id==="pwOpenBtn"){ ppOpen("mgmt"); return; } if(t.id==="archBtn"){ archOpen(); return; } t=t.parentNode; }
   }); }
   setPretty();
   adminOpenDay();
