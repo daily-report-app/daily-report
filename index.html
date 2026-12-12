@@ -3768,7 +3768,8 @@ function adminDayPaint(o){
   var delBtn=$("adDel");
   if(delBtn) delBtn.onclick=function(){
     var msg="هتمسح يوم "+dmy(o.date)+" لفرع "+o.name+".\n"+
-            "أرقام اليوم هتتشال من السجل.\n"+
+            "أرقام اليوم هتتشال من السجل نهائي.\n"+
+            "لو اليوم مش موجود في آخر نسخة احتياطية، مش هينفع ترجعه تاني.\n"+
             "الصور هتفضل محفوظة.\n\n"+
             "متأكد؟";
     var ok=false; try{ ok=confirm(msg); }catch(e){ ok=false; }
