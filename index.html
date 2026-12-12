@@ -3854,6 +3854,7 @@ function edForm(){
     '<div class="row"><div><label for="edExpense">مصروفات</label><input id="edExpense" inputmode="decimal"></div>'+
     '<div><label for="edDeposit">رصيد تم توريده</label><input id="edDeposit" inputmode="decimal"></div></div>'+
     '<label for="edNotes">ملاحظات</label><input id="edNotes" type="text">'+
+    '<p id="edPrev" style="margin:8px 0 0;font-size:13px;color:#5A6B78"></p>'+
     '<div id="edMsg"></div>'+
     '<div class="acts"><button class="go" id="edSave" type="button">احفظ اليوم ده</button>'+
     '<button class="no" id="edCancel" type="button">قفل</button></div>';
@@ -3872,8 +3873,8 @@ function edPrefill(){
     set("edCash",num(r.cash)); set("edVisa",num(r.visa)); set("edInsta",num(r.insta));
     set("edVodafone",num(r.vodafone)); set("edSanad",num(r.sanad)); set("edRefund",num(r.refund));
     set("edExpense",num(r.expense)); set("edDeposit",num(r.deposit)); set("edNotes",String(r.notes||""));
-    edMsg("الرصيد السابق الحالي: "+fmt(num(r.prev)),"");
-  },function(){ edMsg("مش قادر أجيب أرقام اليوم ده","bad"); });
+    var pv=document.getElementById("edPrev"); if(pv) pv.textContent="الرصيد السابق الحالي: "+fmt(num(r.prev));
+  },function(){ var pv=document.getElementById("edPrev"); if(pv) pv.textContent=""; edMsg("مش قادر أجيب أرقام اليوم ده","bad"); });
 }
 function edSaveNow(){
   if(ED.busy) return;
