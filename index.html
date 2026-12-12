@@ -2797,16 +2797,15 @@ function photosZip(imgs){
 function runDayFile(rec,fmt){
   var base="تقرير-"+dmy(rec.date).replace(/\//g,"-");
   var names=[];
-  return Promise.all([dayPhotos(rec),dayOwnNames(rec)]).then(function(pr){
-    var imgs=pr[0], nm=pr[1];
+  return dayPhotos(rec).then(function(imgs){
     var p;
     if(fmt==="png"){
-      var cv=dayFileCanvas(rec,[],nm.brand,nm.mgr);
+      var cv=dayFileCanvas(rec);
       p=new Promise(function(res,rej){
         cv.toBlob(function(b){ if(!b) return rej(new Error("png")); var n=base+".png"; dlBlob(b,n); names.push(n); res(); },"image/png");
       });
     } else if(fmt==="pdf"){
-      var cv2=dayFileCanvas(rec,[],nm.brand,nm.mgr);
+      var cv2=dayFileCanvas(rec);
       p=new Promise(function(res,rej){
         cv2.toBlob(function(b){
           if(!b) return rej(new Error("pdf"));
@@ -2831,17 +2830,6 @@ function runDayFile(rec,fmt){
       });
     });
   });
-}
-/* اسم الفرع وخيط المدير في الملف اللي بينزل: من اليوم نفسه لو حاططهم، وإلا من بيانات الفرع */
-function dayOwnNames(rec){
-  var out={brand:roBrand(),mgr:roBoss()};
-  return fetch(SB.url+"/rest/v1/days?select=branch,manager&date=eq."+encodeURIComponent(String(rec.date)),
-    {headers:sbHdr()}).then(function(r){ return r.json(); }).then(function(rows){
-      var r=(rows&&rows[0])||{};
-      if(r.branch) out.brand=String(r.branch);
-      if(r.manager) out.mgr=String(r.manager);
-      return out;
-    },function(){ return out; });
 }
 function downloadDay(rec){ showDlChoice(rec); }
 function showListDay(rec,list){
