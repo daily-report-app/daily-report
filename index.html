@@ -3249,7 +3249,7 @@ function archList(){
   var html=ADMIN_CSS+adminBand();
   html+='<div class="card2"><div class="ro">أرشيف الفروع</div>'+
     '<p style="margin:6px 0 0;font-size:12.5px;color:#6E6E6E;line-height:1.6">اضغط أي فرع تشوف كل الأيام اللي حفظها، الأحدث الأول. '+
-    'الفترة اللي فتحتها: من '+dmy(ARCH.oldest||todayISO())+' لحد '+dmy(archToday())+'.</p>'+
+    'الفترة اللي فتحتها: من '+dmy(ARCH.oldest||todayISO())+' لحد '+dmy((ADMIN&&ADMIN.date)?ADMIN.date:todayISO())+'.</p>'+
     '<p class="stamp" id="archProg">'+(ARCH.busy?"بجيب الأيام…":"جاهز")+'</p></div>';
   html+='<div class="card2"><div class="ro">الفروع — '+rows.length+'</div>';
   rows.forEach(function(b,i){
