@@ -3867,7 +3867,7 @@ function edPrefill(){
   var set=function(id,v){ var el=document.getElementById(id); if(el) el.value=(v===null||v===undefined)?"":String(v); };
   ["edCash","edVisa","edInsta","edVodafone","edSanad","edRefund","edExpense","edDeposit","edNotes"].forEach(function(id){ set(id,""); });
   if(!d) return;
-  adminRpc("t_day_at",{p_date:d}).then(function(r){
+  adminRpc("g_day",{p_date:d,p_branch:ED.branch}).then(function(r){
     if(!r||r.found===false) return;
     set("edCash",num(r.cash)); set("edVisa",num(r.visa)); set("edInsta",num(r.insta));
     set("edVodafone",num(r.vodafone)); set("edSanad",num(r.sanad)); set("edRefund",num(r.refund));
