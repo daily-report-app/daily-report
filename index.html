@@ -3120,6 +3120,11 @@ function ppOpen(mode){
     (isM?'':'<label for="ppOld">كلمة السر الحالية</label><input id="ppOld" type="password" inputmode="numeric" autocomplete="off">')+
     '<label for="ppNew">كلمة السر الجديدة</label><input id="ppNew" type="password" inputmode="numeric" autocomplete="off">'+
     '<label for="ppNew2">تأكيدها</label><input id="ppNew2" type="password" inputmode="numeric" autocomplete="off">'+
+    (isM?'<div style="border-top:1px solid #EFE3E8;margin:16px 0 0;padding-top:14px"></div>'+
+      '<label for="ecCode">كود تعديل يوم محفوظ</label>'+
+      '<input id="ecCode" type="password" inputmode="numeric" autocomplete="off">'+
+      '<p class="pwhint" style="margin:6px 0 8px">بيفتح تعديل أي يوم قديم من الإدارة، وبيتطلب قبل أي تعديل. الأرقام بس.</p>'+
+      '<button class="pwbtn" id="ecSave" type="button">حفظ كود التعديل</button>':'')+
     '<div class="pwmsg" id="ppMsg"></div>'+
     '<div class="pwrow"><button class="pwbtn" id="ppSave" type="button">حفظ</button>'+
     '<button class="pwcancel" id="ppCancel" type="button">إلغاء</button></div>'+
@@ -3127,6 +3132,18 @@ function ppOpen(mode){
   document.body.appendChild(sh);
   document.getElementById("ppCancel").onclick=ppClose;
   document.getElementById("ppSave").onclick=function(){ ppSaveNow(isM); };
+  var ecb=document.getElementById("ecSave");
+  if(ecb) ecb.onclick=function(){
+    var v=String((document.getElementById("ecCode")||{}).value||"").trim();
+    if(v.length<2){ ppMsgSet("الكود قصير — حرفين على الأقل","bad"); return; }
+    ecb.disabled=true; ecb.textContent="بيحفظ…";
+    adminRpc("t_set_edit_code",{p_code:v}).then(function(r){
+      ecb.disabled=false; ecb.textContent="حفظ كود التعديل";
+      if(r!==true){ ppMsgSet("مش قادر أحفظ الكود دلوقتي","bad"); return; }
+      var el=document.getElementById("ecCode"); if(el) el.value="";
+      ppMsgSet("تم — كود التعديل اتغيّر.","ok");
+    },function(){ ecb.disabled=false; ecb.textContent="حفظ كود التعديل"; ppMsgSet("مش قادر أحفظ الكود — اتأكد من النت","bad"); });
+  };
   var f=document.getElementById("ppNew"); if(f){ try{ f.focus(); }catch(e){} }
   if(isM) ppFillBranches();
 }
