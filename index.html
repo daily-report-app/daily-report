@@ -3408,6 +3408,23 @@ function adminOpen(b){
     adminDayPaint(o);
   },function(){ toast("مش قادر أجيب اليوم دلوقتي"); });
 }
+function adminDelDay(branchId,date,after){
+  fetch(SB.url+"/rest/v1/rpc/t_g_del_day",{method:"POST",
+    headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},
+    body:JSON.stringify({p_token:(ADMIN&&ADMIN.token)||"",p_branch:branchId,p_date:date})})
+  .then(function(r){ return r.text().then(function(t){ return {ok:r.ok,t:t}; }); })
+  .then(function(x){
+    if(!x.ok){
+      var m="مش قادر أمسح اليوم";
+      try{ var o=JSON.parse(x.t); if(o&&o.message) m=o.message; }catch(e){}
+      toast(m,9000); if(after) after(false); return;
+    }
+    var kept=0; try{ kept=(JSON.parse(x.t)||{}).photos_kept||0; }catch(e){}
+    toast(kept?("تم مسح اليوم — "+kept+" صورة فضلت محفوظة"):"تم مسح اليوم",7000);
+    if(after) after(true);
+  },function(){ toast("مش قادر أمسح اليوم — اتأكد من النت"); if(after) after(false); });
+}
+
 function adminDayPaint(o){
   var rec=adminRec(o), c=calc(rec), host=$("roView");
   var rows=[["رصيد سابق (مقفول)",rec.prev,""],["مبيع كاش",rec.cash,""],["مبيع فيزا",rec.visa,""],["انستا باي",rec.insta,""],["فودافون كاش",rec.vodafone,""],
@@ -3422,10 +3439,26 @@ function adminDayPaint(o){
   html+='<p class="stamp">اليوم محفوظ '+adminTime(o.saved_at)+' — عرض فقط</p></div>';
   html+='<div class="robtns"><button class="btn ghost" id="adBack" type="button">‹ رجوع لكل الفروع</button>'+
         '<button class="btn ghost" id="adPhotos" type="button">مرفقات اليوم</button>'+
-        '<button class="btn" id="adRep" type="button">تقرير اليوم</button></div>';
+        '<button class="btn" id="adRep" type="button">تقرير اليوم</button>'+
+        '<button class="btn ghost" id="adDel" type="button" style="color:#B3123E;border-color:#B3123E">مسح اليوم</button></div>';
   host.innerHTML=html;
   $("adBack").onclick=function(){ adminPaint(); };
   $("adPhotos").onclick=function(){ adminPhotos(o); };
+  var delBtn=$("adDel");
+  if(delBtn) delBtn.onclick=function(){
+    var msg="هتمسح يوم "+dmy(o.date)+" لفرع "+o.name+".\n"+
+            "أرقام اليوم هتتشال من السجل.\n"+
+            "الصور هتفضل محفوظة.\n\n"+
+            "متأكد؟";
+    var ok=false; try{ ok=confirm(msg); }catch(e){ ok=false; }
+    if(!ok) return;
+    delBtn.disabled=true; delBtn.textContent="بيمسح…";
+    adminDelDay(o.branch_id,o.date,function(ok2){
+      if(!ok2){ delBtn.disabled=false; delBtn.textContent="مسح اليوم"; return; }
+      if(ARCH.map[o.branch_id]) delete ARCH.map[o.branch_id][o.date];
+      if(ARCH.oldest){ archBranch(o.branch_id); } else { adminLoad(); }
+    });
+  };
   $("adRep").onclick=function(){
     lastRec=rec;
     var cv=reportCanvas(rec,2,[],o.name,"مسؤول الفرع");
