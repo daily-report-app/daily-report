@@ -2380,7 +2380,7 @@ function entPhotoSetup(){
   ve.insertAdjacentHTML("beforeend",
     '<div class="card" id="entPhotoCard" style="margin-top:12px">'+
     '<h2><span>مرفقات اليوم</span><span class="hint" id="entPhotoCount"></span></h2>'+
-    '<p class="tip" style="margin:0 0 8px">صورة تأكيد دفع ليوم النهارده بس. اليوم اللي قبله مش بيظهر هنا.</p>'+
+    '<p class="tip" style="margin:0 0 8px">صورة تأكيد دفع لليوم اللي فاتح فوق. غيّر التاريخ بالسهم عشان تشوف يوم تاني.</p>'+
     '<div class="thumbs" id="entThumbs" style="margin-top:0"></div>'+
     '<button class="btn ghost" id="entAddPhoto" type="button" style="margin-top:10px">إضافة صورة</button>'+
     '<input type="file" id="entPhotoInput" accept="image/*" capture="environment" multiple hidden>'+
@@ -2902,7 +2902,7 @@ $("linkShare").onclick=function(){
 /* كل تغيير للتاريخ بيدخل من هنا: السهم، أو منتقي التاريخ، أو زرار يوم جديد. مفيش تغيير تلقائي. */
 function goDate(iso){
   if(!iso) return;
-  if(ENTRY){ ENTRY.date=iso; UNLOCKED[iso]=1; setDate(iso); entryLoadToday(); return; }
+  if(ENTRY){ ENTRY.date=iso; UNLOCKED[iso]=1; setDate(iso); entryLoadToday(); try{ entRender(); }catch(e){} return; }
   if(iso===st.date) return;
   setDate(iso);
 }
